@@ -10,33 +10,115 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ProfilRouteImport } from './routes/profil'
+import { Route as BeritaIndexRouteImport } from './routes/berita.index'
+import { Route as BeritaSlugRouteImport } from './routes/berita.$slug'
+import { Route as DokumentasiIndexRouteImport } from './routes/dokumentasi.index'
+import { Route as DokumentasiAlbumIdRouteImport } from './routes/dokumentasi.$albumId'
+import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProfilRoute = ProfilRouteImport.update({
+  id: '/profil',
+  path: '/profil',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BeritaIndexRoute = BeritaIndexRouteImport.update({
+  id: '/berita/',
+  path: '/berita/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BeritaSlugRoute = BeritaSlugRouteImport.update({
+  id: '/berita/$slug',
+  path: '/berita/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DokumentasiIndexRoute = DokumentasiIndexRouteImport.update({
+  id: '/dokumentasi/',
+  path: '/dokumentasi/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DokumentasiAlbumIdRoute = DokumentasiAlbumIdRouteImport.update({
+  id: '/dokumentasi/$albumId',
+  path: '/dokumentasi/$albumId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
+  id: '/api/public/media/$',
+  path: '/api/public/media/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/profil': typeof ProfilRoute
+  '/berita/$slug': typeof BeritaSlugRoute
+  '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/berita/': typeof BeritaIndexRoute
+  '/dokumentasi/': typeof DokumentasiIndexRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/profil': typeof ProfilRoute
+  '/berita/$slug': typeof BeritaSlugRoute
+  '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/berita': typeof BeritaIndexRoute
+  '/dokumentasi': typeof DokumentasiIndexRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/profil': typeof ProfilRoute
+  '/berita/$slug': typeof BeritaSlugRoute
+  '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/berita/': typeof BeritaIndexRoute
+  '/dokumentasi/': typeof DokumentasiIndexRoute
+  '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/profil'
+    | '/berita/$slug'
+    | '/dokumentasi/$albumId'
+    | '/berita/'
+    | '/dokumentasi/'
+    | '/api/public/media/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/profil'
+    | '/berita/$slug'
+    | '/dokumentasi/$albumId'
+    | '/berita'
+    | '/dokumentasi'
+    | '/api/public/media/$'
+  id:
+    | '__root__'
+    | '/'
+    | '/profil'
+    | '/berita/$slug'
+    | '/dokumentasi/$albumId'
+    | '/berita/'
+    | '/dokumentasi/'
+    | '/api/public/media/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ProfilRoute: typeof ProfilRoute
+  BeritaSlugRoute: typeof BeritaSlugRoute
+  DokumentasiAlbumIdRoute: typeof DokumentasiAlbumIdRoute
+  BeritaIndexRoute: typeof BeritaIndexRoute
+  DokumentasiIndexRoute: typeof DokumentasiIndexRoute
+  ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +130,59 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/profil': {
+      id: '/profil'
+      path: '/profil'
+      fullPath: '/profil'
+      preLoaderRoute: typeof ProfilRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/berita/': {
+      id: '/berita/'
+      path: '/berita'
+      fullPath: '/berita/'
+      preLoaderRoute: typeof BeritaIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/berita/$slug': {
+      id: '/berita/$slug'
+      path: '/berita/$slug'
+      fullPath: '/berita/$slug'
+      preLoaderRoute: typeof BeritaSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dokumentasi/': {
+      id: '/dokumentasi/'
+      path: '/dokumentasi'
+      fullPath: '/dokumentasi/'
+      preLoaderRoute: typeof DokumentasiIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dokumentasi/$albumId': {
+      id: '/dokumentasi/$albumId'
+      path: '/dokumentasi/$albumId'
+      fullPath: '/dokumentasi/$albumId'
+      preLoaderRoute: typeof DokumentasiAlbumIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/media/$': {
+      id: '/api/public/media/$'
+      path: '/api/public/media/$'
+      fullPath: '/api/public/media/$'
+      preLoaderRoute: typeof ApiPublicMediaSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ProfilRoute: ProfilRoute,
+  BeritaSlugRoute: BeritaSlugRoute,
+  DokumentasiAlbumIdRoute: DokumentasiAlbumIdRoute,
+  BeritaIndexRoute: BeritaIndexRoute,
+  DokumentasiIndexRoute: DokumentasiIndexRoute,
+  ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

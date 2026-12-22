@@ -1,0 +1,2 @@
+create policy "public-media anon read" on storage.objects for select to anon using (bucket_id = 'public-media');
+create policy "public-media auth read" on storage.objects for select to authenticated using (bucket_id = 'public-media');

@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  attendanceSummary,
+  canEnterWorkspace,
+  initialPaymentStatus,
+  suggestAgeGroup,
+} from "@/lib/rules";
+import { ppdbSchema } from "@/lib/schemas";
+
+const groups = ["U-8", "U-10", "U-12", "U-14", "U-16"];
+const today = new Date("2026-12-22T00:00:00Z");
+
+describe("kelompok umur", () => {
+  it("menempatkan pemain di kelompok terkecil yang memuat usianya", () => {
+    expect(suggestAgeGroup("2017-05-01", today, groups)).toBe("U-10");
+    expect(suggestAgeGroup("2018-01-01", today, groups)).toBe("U-8");
+    expect(suggestAgeGroup("2014-08-17", today, groups)).toBe("U-12");
+  });
+  it("tidak memberi kelompok bila usia melewati kelompok tertua", () => {
+    expect(suggestAgeGroup("2005-01-01", today, groups)).toBeNull();
+  });
+});
+
+describe("absensi", () => {
+  it("menghitung rekap hadir, izin, sakit, alpa", () => {
+    const s = attendanceSummary(["hadir", "hadir", "izin", "alpa"]);
+    expect(s).toMatchObject({ hadir: 2, izin: 1, sakit: 0, alpa: 1, total: 4, persenHadir: 50 });
+  });
+});
+
+describe("pembayaran PPDB", () => {
+  it("bukti transfer menunggu pemeriksaan admin", () => {
+    expect(initialPaymentStatus("transfer", "ppdb/x/bukti.jpg")).toBe("menunggu_verifikasi");
+  });
+  it("tanpa bukti atau bayar langsung di SSB tetap belum dibayar", () => {
+    expect(initialPaymentStatus("transfer", null)).toBe("belum");
+    expect(initialPaymentStatus("langsung", "ppdb/x/bukti.jpg")).toBe("belum");
+  });
+});
+
+describe("akses ruang internal", () => {
+  it("akun yang belum disetujui tidak bisa masuk", () => {
+    expect(canEnterWorkspace("pending", [])).toBe(false);
+    expect(canEnterWorkspace("pending", ["orang_tua"])).toBe(false);
+    expect(canEnterWorkspace("rejected", ["orang_tua"])).toBe(false);
+  });
+  it("akun aktif dengan peran bisa masuk", () => {
+    expect(canEnterWorkspace("active", ["orang_tua"])).toBe(true);
+  });
+});
+
+describe("formulir PPDB", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const base = {
+    id,
+    child_name: "Andi Pratama",
+    birth_date: "2016-03-12",
+    birth_place: "Makassar",
+    gender: "L",
+    position: "Gelandang",
+    school: "SD Contoh",
+    address: "Jl. Contoh No. 1, Makassar",
+    parent_name: "Budi Pratama",
+    parent_email: "budi@example.com",
+    parent_phone: "081234567890",
+    payment_method: "transfer",
+    photo_path: null,
+    document_path: null,
+    payment_proof_path: `ppdb/${id}/bukti-1.jpg`,
+  };
+  it("menerima data yang lengkap", () => {
+    expect(ppdbSchema.safeParse(base).success).toBe(true);
+  });
+  it("menolak berkas yang bukan milik pendaftaran itu", () => {
+    expect(ppdbSchema.safeParse({ ...base, payment_proof_path: "ppdb/orang-lain/bukti.jpg" }).success).toBe(false);
+  });
+  it("menolak email dan nomor telepon yang tidak valid", () => {
+    expect(ppdbSchema.safeParse({ ...base, parent_email: "bukan-email" }).success).toBe(false);
+    expect(ppdbSchema.safeParse({ ...base, parent_phone: "abc" }).success).toBe(false);
+  });
+});

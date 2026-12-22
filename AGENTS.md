@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Public pages read data through server functions in `src/lib/site.functions.ts` (publishable client); signed-in pages under `src/routes/_authenticated/` are client-rendered (`ssr: false`) and query with the browser client under RLS. Why: the session lives in the browser, and RLS is the access boundary.
+- Account, role and PPDB-acceptance changes go through `src/lib/admin.functions.ts`, which checks the admin role before using the service client. Why: `user_roles` and `auth` are not writable from the browser.
+- Public images live in the private `public-media` bucket and are served by `/api/public/media/*`. Why: the workspace blocks public buckets.
+- All user-facing text is Indonesian.
