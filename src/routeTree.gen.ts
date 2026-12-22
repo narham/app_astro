@@ -10,16 +10,30 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/app'
+import { Route as MasukRouteImport } from './routes/masuk'
 import { Route as ProfilRouteImport } from './routes/profil'
 import { Route as BeritaIndexRouteImport } from './routes/berita.index'
 import { Route as BeritaSlugRouteImport } from './routes/berita.$slug'
 import { Route as DokumentasiIndexRouteImport } from './routes/dokumentasi.index'
 import { Route as DokumentasiAlbumIdRouteImport } from './routes/dokumentasi.$albumId'
+import { Route as PpdbIndexRouteImport } from './routes/ppdb.index'
+import { Route as PpdbStatusRouteImport } from './routes/ppdb.status'
 import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/app',
+  path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MasukRoute = MasukRouteImport.update({
+  id: '/masuk',
+  path: '/masuk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfilRoute = ProfilRouteImport.update({
@@ -47,6 +61,16 @@ const DokumentasiAlbumIdRoute = DokumentasiAlbumIdRouteImport.update({
   path: '/dokumentasi/$albumId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PpdbIndexRoute = PpdbIndexRouteImport.update({
+  id: '/ppdb/',
+  path: '/ppdb/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PpdbStatusRoute = PpdbStatusRouteImport.update({
+  id: '/ppdb/status',
+  path: '/ppdb/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
   id: '/api/public/media/$',
   path: '/api/public/media/$',
@@ -55,69 +79,97 @@ const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/app': typeof AppRoute
+  '/masuk': typeof MasukRoute
   '/profil': typeof ProfilRoute
   '/berita/$slug': typeof BeritaSlugRoute
   '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/ppdb/status': typeof PpdbStatusRoute
   '/berita/': typeof BeritaIndexRoute
   '/dokumentasi/': typeof DokumentasiIndexRoute
+  '/ppdb/': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/app': typeof AppRoute
+  '/masuk': typeof MasukRoute
   '/profil': typeof ProfilRoute
   '/berita/$slug': typeof BeritaSlugRoute
   '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/ppdb/status': typeof PpdbStatusRoute
   '/berita': typeof BeritaIndexRoute
   '/dokumentasi': typeof DokumentasiIndexRoute
+  '/ppdb': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/app': typeof AppRoute
+  '/masuk': typeof MasukRoute
   '/profil': typeof ProfilRoute
   '/berita/$slug': typeof BeritaSlugRoute
   '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/ppdb/status': typeof PpdbStatusRoute
   '/berita/': typeof BeritaIndexRoute
   '/dokumentasi/': typeof DokumentasiIndexRoute
+  '/ppdb/': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/app'
+    | '/masuk'
     | '/profil'
     | '/berita/$slug'
     | '/dokumentasi/$albumId'
+    | '/ppdb/status'
     | '/berita/'
     | '/dokumentasi/'
+    | '/ppdb/'
     | '/api/public/media/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/app'
+    | '/masuk'
     | '/profil'
     | '/berita/$slug'
     | '/dokumentasi/$albumId'
+    | '/ppdb/status'
     | '/berita'
     | '/dokumentasi'
+    | '/ppdb'
     | '/api/public/media/$'
   id:
     | '__root__'
     | '/'
+    | '/app'
+    | '/masuk'
     | '/profil'
     | '/berita/$slug'
     | '/dokumentasi/$albumId'
+    | '/ppdb/status'
     | '/berita/'
     | '/dokumentasi/'
+    | '/ppdb/'
     | '/api/public/media/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRoute
+  MasukRoute: typeof MasukRoute
   ProfilRoute: typeof ProfilRoute
   BeritaSlugRoute: typeof BeritaSlugRoute
   DokumentasiAlbumIdRoute: typeof DokumentasiAlbumIdRoute
+  PpdbStatusRoute: typeof PpdbStatusRoute
   BeritaIndexRoute: typeof BeritaIndexRoute
   DokumentasiIndexRoute: typeof DokumentasiIndexRoute
+  PpdbIndexRoute: typeof PpdbIndexRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
 }
 
@@ -128,6 +180,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app': {
+      id: '/app'
+      path: '/app'
+      fullPath: '/app'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/masuk': {
+      id: '/masuk'
+      path: '/masuk'
+      fullPath: '/masuk'
+      preLoaderRoute: typeof MasukRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profil': {
@@ -165,6 +231,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DokumentasiAlbumIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ppdb/': {
+      id: '/ppdb/'
+      path: '/ppdb'
+      fullPath: '/ppdb/'
+      preLoaderRoute: typeof PpdbIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ppdb/status': {
+      id: '/ppdb/status'
+      path: '/ppdb/status'
+      fullPath: '/ppdb/status'
+      preLoaderRoute: typeof PpdbStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/media/$': {
       id: '/api/public/media/$'
       path: '/api/public/media/$'
@@ -177,11 +257,15 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRoute,
+  MasukRoute: MasukRoute,
   ProfilRoute: ProfilRoute,
   BeritaSlugRoute: BeritaSlugRoute,
   DokumentasiAlbumIdRoute: DokumentasiAlbumIdRoute,
+  PpdbStatusRoute: PpdbStatusRoute,
   BeritaIndexRoute: BeritaIndexRoute,
   DokumentasiIndexRoute: DokumentasiIndexRoute,
+  PpdbIndexRoute: PpdbIndexRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
 }
 export const routeTree = rootRouteImport
