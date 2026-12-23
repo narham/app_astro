@@ -1,65 +1,85 @@
-# Rencana: Tabel interaktif dan formulir pop-up di ruang admin
+# Rencana: Jadwal pertandingan, susunan tim, daftar pemain publik, dan tampilan baru
 
 ## Tujuan
 
-Di ruang internal admin (`/app`), tiga daftar utama tampil sebagai tabel interaktif yang memuat informasi dan tombol aksi, dan dua formulir pendaftaran dibuka sebagai pop-up, bukan lagi kartu formulir yang selalu terbuka di halaman.
+1. Modul jadwal pertandingan (resmi dan uji coba) yang dikelola dari ruang internal dan tampil di beranda.
+2. Susunan pemain dan pelatih untuk tiap pertandingan.
+3. Daftar pemain per kelompok umur di beranda, dengan foto dan biodata.
+4. Tampilan baru yang lebih profesional, dirancang dari layar ponsel dulu, dan bisa dipasang di layar utama ponsel.
 
-## Kondisi sekarang (sudah diperiksa di kode)
+## Keputusan yang sudah Anda berikan
 
-- Tab Akun: formulir "Buat akun" selalu tampil di atas; akun menunggu dan akun aktif sudah berupa dua tabel terpisah, tanpa pencarian.
-- Tab Pemain: formulir "Tambah pemain" selalu tampil; daftar pemain berupa tabel per kelompok umur dengan pencarian, tetapi tanpa kolom aksi.
-- Tab PPDB: pendaftar tampil sebagai kartu bertumpuk, bukan tabel.
+- Data pemain yang tampil ke publik hanya: foto, nama, posisi, nomor punggung, kelompok umur.
+- Aplikasi bisa dipasang di layar utama (punya ikon, terbuka seperti aplikasi), tetap membutuhkan internet.
 
-## Yang akan dibuat
+## 1. Jadwal pertandingan
 
-### 1. Tabel interaktif bersama
+Di ruang internal (tab baru "Pertandingan", untuk admin dan pelatih kelompoknya):
 
-Satu bentuk tabel yang dipakai ketiga daftar, dengan:
+- Tabel pertandingan dengan pencarian dan saringan jenis, kelompok umur, dan status.
+- Tombol "Tambah pertandingan" membuka formulir pop-up: jenis (Resmi / Uji coba), nama kompetisi atau turnamen, lawan, kelompok umur, tanggal, jam, tempat, kandang/tandang, catatan.
+- Aksi per baris: Ubah, Atur susunan tim, Isi hasil (skor), Batalkan, Tampilkan/Sembunyikan di web, Hapus.
 
-- kotak pencarian,
-- saringan (status, peran, atau kelompok umur),
-- urut dengan mengetuk judul kolom,
-- pembagian halaman (10 baris per halaman) dan jumlah hasil,
-- kolom aksi di ujung kanan berupa menu titik tiga, ditambah tombol utama yang paling sering dipakai,
-- keterangan kosong saat belum ada data atau pencarian tidak cocok,
-- bisa digeser ke samping di layar ponsel.
+Di web publik:
 
-### 2. Daftar akun
+- Beranda: bagian "Pertandingan Berikutnya" (satu laga terdekat ditonjolkan, lalu beberapa laga berikutnya) dan "Hasil Terakhir". Tiap laga diberi label Resmi atau Uji Coba.
+- Halaman baru `/pertandingan`: semua jadwal dan hasil, dengan saringan jenis dan kelompok umur.
+- Halaman detail `/pertandingan/<laga>`: info laga, skor, dan susunan tim.
 
-- Satu tabel untuk semua akun: Nama, Email, Telepon, Peran, Pemain tertaut, Status (Menunggu / Aktif).
-- Saringan: status dan peran.
-- Aksi per baris: Setujui dan Tolak untuk akun menunggu; Cabut peran untuk akun aktif (dengan konfirmasi).
-- Tombol "Buat akun" di atas tabel membuka pop-up berisi formulir yang sama seperti sekarang (nama, email, telepon, peran). Setelah berhasil, pop-up menampilkan kata sandi sementara sekali, lalu tabel dimuat ulang.
+## 2. Susunan pemain dan pelatih
 
-### 3. Daftar pemain
+- Dari tiap pertandingan, admin/pelatih memilih pemain dari kelompok umur laga itu: pemain inti, cadangan, kapten, dan posisi bermain.
+- Memilih pelatih yang bertugas beserta perannya (pelatih kepala, asisten, pelatih kiper, ofisial).
+- Di halaman detail laga, susunan tampil sebagai daftar inti dan cadangan dengan foto, nomor punggung, dan nama; pelatih tampil dengan nama dan peran saja.
+- Orang tua melihat di ruang internal apakah anaknya masuk susunan laga berikutnya.
 
-- Satu tabel: Pemain (foto + nama), Kelompok umur, Lahir, Posisi, No. punggung, Sekolah, Orang tua, Bergabung, Status.
-- Saringan: kelompok umur dan status; pencarian yang sudah ada tetap dipakai.
-- Tombol "Tambah pemain" membuka pop-up formulir pemain.
-- Aksi per baris: Ubah data (pop-up yang sama, terisi data pemain), Aktifkan / Nonaktifkan, Hapus (dengan konfirmasi).
-- Bagian Kelompok umur, Penugasan pelatih, dan Tautan orang tua-pemain tetap di tempatnya, tidak diubah.
+## 3. Daftar pemain di beranda
 
-### 4. Daftar pendaftar PPDB
+- Bagian "Skuad Kami" di beranda: tab per kelompok umur (U-8, U-10, dst.), kartu pemain berisi foto, nama, posisi, nomor punggung. Hanya pemain aktif.
+- Halaman baru `/pemain` untuk daftar lengkap, dengan saringan kelompok umur dan posisi.
+- Foto pemain sekarang disimpan tertutup. Admin memilih foto yang boleh tampil ke publik lewat aksi "Foto publik" di tabel pemain; pemain tanpa foto publik tampil dengan inisial.
+- Tanggal lahir, sekolah, alamat, dan data orang tua tidak pernah dikirim ke halaman publik.
 
-- Satu tabel: Kode, Calon pemain, Tanggal lahir, Orang tua, Email, Pembayaran, Kelompok umur (pilihan per baris seperti sekarang).
-- Saringan: status pembayaran.
-- Tombol utama per baris: Terima dan Tolak. Menu aksi: Tandai lunas, Tandai belum bayar, Lihat pasfoto, Lihat akta/KK, Lihat bukti bayar.
-- Tolak meminta konfirmasi lebih dulu. Kata sandi sementara akun orang tua tetap ditampilkan seperti sekarang.
+## 4. Tampilan baru, ponsel dulu
+
+- Kepala halaman yang ringkas dengan menu geser di ponsel, dan bilah navigasi bawah di ponsel (Beranda, Pertandingan, Pemain, Berita, Masuk).
+- Beranda disusun ulang: sambutan, pertandingan berikutnya, skuad, berita, dokumentasi, ajakan PPDB.
+- Ruang internal: tab yang sekarang berdesakan diganti menu samping di layar lebar dan menu bawah/geser di ponsel; tabel berubah menjadi kartu bertumpuk di layar sempit; tombol dan kolom isian berukuran nyaman untuk jari.
+- Warna merah, hitam, emas dan logo tetap; jarak, ukuran huruf, kartu, dan keadaan kosong/memuat dirapikan agar seragam di semua halaman.
+- Pemasangan di layar utama: nama aplikasi, ikon dari logo SSB, warna tema. Tanpa mode luring.
 
 ## Urutan pengerjaan
 
-1. Pastikan dulu admin memang diizinkan mengubah dan menghapus data pemain dengan aturan akses yang ada. Bila tidak, aksi Ubah/Hapus pemain ditahan dan saya laporkan, karena perubahan database bukan wewenang Lovable di proyek ini.
-2. Buat tabel interaktif bersama.
-3. Ubah tab Akun, lalu tab PPDB, lalu tab Pemain.
-4. Periksa di pratinjau pada lebar ponsel dan desktop: pencarian, saringan, urut, halaman, pop-up, dan tiap aksi.
+1. Perubahan database (lihat di bawah) disiapkan lebih dulu oleh pengelola database proyek.
+2. Tampilan dasar baru: kepala halaman, navigasi ponsel, kerangka ruang internal.
+3. Modul Pertandingan di ruang internal, termasuk susunan tim.
+4. Halaman publik pertandingan dan bagian beranda.
+5. Daftar pemain publik dan aksi "Foto publik".
+6. Pemasangan di layar utama, lalu pemeriksaan di lebar ponsel, tablet, dan desktop.
+
+Langkah 2 dan 6 tidak bergantung pada database dan bisa dikerjakan langsung.
 
 ## Detail teknis
 
-- Komponen baru `src/components/data-table.tsx` (generik: kolom, pencarian, saringan, urut, paginasi sisi klien) memakai `ui/table`, `ui/dropdown-menu`, `ui/dialog`, `ui/alert-dialog`, `ui/select` yang sudah ada. Tanpa paket baru.
-- `src/routes/app.tsx`: gabungkan `pendingAccounts` dan `activeAccounts` menjadi satu sumber baris untuk tabel; pindahkan formulir `createManagedAccount` ke `Dialog`; ganti kartu PPDB dengan tabel. Fungsi yang ada (`approveAccount`, `revokeRole`, `acceptApplication`, `rejectApplication`, `verifyApplicationPayment`, `openPrivateFile`) dipakai apa adanya.
-- `src/components/workspace-modules.tsx` (`PlayerAdminModule`): pindahkan formulir `savePlayer` ke `Dialog` dengan mode tambah/ubah; ganti tabel per kelompok dengan satu tabel; tambah `updatePlayer`, `setPlayerStatus`, `deletePlayer` lewat klien browser di bawah RLS.
-- Tidak ada perubahan schema, migration, RLS, atau server function. Semua teks berbahasa Indonesia.
+Database. Sesuai aturan proyek, schema, migration, dan RLS dikerjakan GitHub Copilot, bukan Lovable. Tabel pertandingan belum ada di database; yang dibutuhkan:
+
+- `matches`: `type` (resmi/ujicoba), `competition`, `opponent`, `age_group_id`, `match_date`, `kickoff_time`, `venue`, `home_away`, `status` (dijadwalkan/selesai/batal), `our_score`, `opponent_score`, `note`, `published`.
+- `match_lineups`: `match_id`, `player_id`, `role` (inti/cadangan), `position`, `is_captain`; unik per (match_id, player_id).
+- `match_coaches`: `match_id`, `coach_id`, `role`; unik per (match_id, coach_id).
+- `players.public_photo_path` (berkas di bucket `public-media`).
+- RLS: admin penuh; pelatih menulis untuk kelompoknya (`my_group_ids()`); orang tua membaca laga kelompok anaknya.
+- Akses publik lewat fungsi security definer yang hanya mengembalikan kolom yang diizinkan: `public_matches()`, `public_match(_id)`, `public_roster()` (nama, posisi, nomor punggung, kelompok umur, foto publik; nama dan peran pelatih). `players` dan `profiles` tetap tidak terbaca anon.
+
+Aplikasi:
+
+- `src/lib/site.functions.ts`: `getMatches`, `getMatch`, `getRoster`, dan perluasan `getHome`, semuanya memanggil fungsi publik di atas.
+- Rute baru: `src/routes/pertandingan.index.tsx`, `pertandingan.$matchId.tsx`, `pemain.tsx`, masing-masing dengan judul dan deskripsi sendiri.
+- Modul baru `src/components/match-module.tsx`; aksi foto publik memakai `uploadPublic` yang sudah ada.
+- `src/components/site-layout.tsx`, `src/routes/index.tsx`, `src/routes/app.tsx`, `src/styles.css` untuk tampilan baru; token warna yang ada dipakai, tanpa warna tulis-langsung.
+- Pemasangan: manifest dan ikon saja, tanpa service worker.
+- Uji kecil untuk aturan: pengelompokan laga mendatang/selesai dan kolom yang boleh tampil publik.
 
 ## Di luar rencana ini
 
-- Menyetujui akun dengan memilih peran selain orang tua, mengaktifkan ulang akun yang ditolak, dan unggah foto pemain dari pop-up. Bisa ditambahkan bila Anda mau.
+- Tabel interaktif dan formulir pop-up untuk akun, pemain, dan PPDB dari permintaan sebelumnya belum dikerjakan; bisa digabung ke perombakan ruang internal bila Anda mau.
+- Klasemen, pencetak gol, dan statistik per pemain.
