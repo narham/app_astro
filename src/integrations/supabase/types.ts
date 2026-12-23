@@ -74,6 +74,38 @@ export type Database = {
         }
         Relationships: []
       }
+      training_groups: {
+        Row: {
+          age_group_id: string
+          created_at: string
+          description: string
+          id: string
+          name: string
+        }
+        Insert: {
+          age_group_id: string
+          created_at?: string
+          description?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          age_group_id?: string
+          created_at?: string
+          description?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "training_groups_age_group_id_fkey"
+            columns: ["age_group_id"]
+            isOneToOne: false
+            referencedRelation: "age_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assessments: {
         Row: {
           coach_id: string | null
@@ -192,6 +224,39 @@ export type Database = {
             columns: ["coach_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      coach_training_groups: {
+        Row: {
+          coach_id: string
+          created_at: string
+          training_group_id: string
+        }
+        Insert: {
+          coach_id: string
+          created_at?: string
+          training_group_id: string
+        }
+        Update: {
+          coach_id?: string
+          created_at?: string
+          training_group_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_training_groups_coach_id_fkey"
+            columns: ["coach_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_training_groups_training_group_id_fkey"
+            columns: ["training_group_id"]
+            isOneToOne: false
+            referencedRelation: "training_groups"
             referencedColumns: ["id"]
           },
         ]
@@ -524,6 +589,7 @@ export type Database = {
           public_photo_path: string | null
           school: string
           status: string
+          training_group_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -542,6 +608,7 @@ export type Database = {
           public_photo_path?: string | null
           school?: string
           status?: string
+          training_group_id?: string | null
         }
         Update: {
           address?: string
@@ -559,6 +626,7 @@ export type Database = {
           public_photo_path?: string | null
           school?: string
           status?: string
+          training_group_id?: string | null
         }
         Relationships: [
           {
@@ -567,6 +635,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "age_groups"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "players_training_group_age_group_fkey"
+            columns: ["training_group_id", "age_group_id"]
+            isOneToOne: false
+            referencedRelation: "training_groups"
+            referencedColumns: ["id", "age_group_id"]
           },
         ]
       }
@@ -776,6 +851,7 @@ export type Database = {
           session_date: string
           start_time: string
           topic: string
+          training_group_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -788,6 +864,7 @@ export type Database = {
           session_date: string
           start_time?: string
           topic?: string
+          training_group_id?: string | null
         }
         Update: {
           age_group_id?: string
@@ -799,6 +876,7 @@ export type Database = {
           session_date?: string
           start_time?: string
           topic?: string
+          training_group_id?: string | null
         }
         Relationships: [
           {
@@ -807,6 +885,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "age_groups"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "training_sessions_training_group_age_group_fkey"
+            columns: ["training_group_id", "age_group_id"]
+            isOneToOne: false
+            referencedRelation: "training_groups"
+            referencedColumns: ["id", "age_group_id"]
           },
         ]
       }
@@ -854,7 +939,15 @@ export type Database = {
         Returns: string[]
       }
       my_group_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
+      my_match_age_group_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       my_player_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
+      my_training_group_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       ppdb_app_id: {
         Args: { _birth_date: string; _code: string }
         Returns: string

@@ -5,9 +5,11 @@ import {
   ClipboardCheck,
   CreditCard,
   Newspaper,
+  Pencil,
   Plus,
   QrCode,
   Settings2,
+  Trash2,
   Trophy,
   Users,
 } from "lucide-react";
@@ -20,9 +22,11 @@ import {
   rupiah,
   slugify,
   bulan,
+  jam,
   tanggal,
 } from "@/lib/format";
 import { attendanceSummary } from "@/lib/rules";
+import { isValidTrainingTimeRange } from "@/lib/training-utils";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -708,6 +712,9 @@ export function PlayerAdminModule() {
   const [groups, setGroups] = useState<Array<{ id: string; name: string; description: string }>>(
     [],
   );
+  const [trainingGroups, setTrainingGroups] = useState<
+    Array<{ id: string; age_group_id: string; name: string; description: string }>
+  >([]);
   const [players, setPlayers] = useState<
     Array<{
       id: string;
@@ -724,6 +731,7 @@ export function PlayerAdminModule() {
       school: string;
       status: string;
       joined_at: string;
+      training_group_id: string | null;
     }>
   >([]);
   const [editingPlayer, setEditingPlayer] = useState<(typeof players)[number] | null>(null);
@@ -744,29 +752,44 @@ export function PlayerAdminModule() {
   const [coachAssignments, setCoachAssignments] = useState<
     Array<{ id: string; coach_id: string; age_group_id: string }>
   >([]);
+  const [coachTrainingAssignments, setCoachTrainingAssignments] = useState<
+    Array<{ coach_id: string; training_group_id: string }>
+  >([]);
   const [selectedCoachId, setSelectedCoachId] = useState("");
   const [selectedCoachGroupId, setSelectedCoachGroupId] = useState("");
+  const [selectedCoachTrainingGroupId, setSelectedCoachTrainingGroupId] = useState("");
   const [selectedParentId, setSelectedParentId] = useState("");
   const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [notice, setNotice] = useState("");
 
   async function load() {
-    const [groupResult, playerResult, profileResult, relationResult, roleResult, coachGroupResult] =
-      await Promise.all([
-        supabase.from("age_groups").select("id,name,description").order("sort_order"),
-        supabase
-          .from("players")
-          .select(
-            "id,full_name,birth_date,birth_place,gender,position,jersey_number,photo_path,public_photo_path,age_group_id,address,school,status,joined_at",
-          )
-          .order("full_name"),
-        supabase.from("profiles").select("id,full_name,email,phone").eq("status", "active"),
-        supabase.from("parent_players").select("id,parent_id,player_id"),
-        supabase.from("user_roles").select("user_id,role"),
-        supabase.from("coach_groups").select("id,coach_id,age_group_id"),
-      ]);
+    const [
+      groupResult,
+      trainingGroupResult,
+      playerResult,
+      profileResult,
+      relationResult,
+      roleResult,
+      coachGroupResult,
+      coachTrainingGroupResult,
+    ] = await Promise.all([
+      supabase.from("age_groups").select("id,name,description").order("sort_order"),
+      supabase.from("training_groups").select("id,age_group_id,name,description").order("name"),
+      supabase
+        .from("players")
+        .select(
+          "id,full_name,birth_date,birth_place,gender,position,jersey_number,photo_path,public_photo_path,age_group_id,training_group_id,address,school,status,joined_at",
+        )
+        .order("full_name"),
+      supabase.from("profiles").select("id,full_name,email,phone").eq("status", "active"),
+      supabase.from("parent_players").select("id,parent_id,player_id"),
+      supabase.from("user_roles").select("user_id,role"),
+      supabase.from("coach_groups").select("id,coach_id,age_group_id"),
+      supabase.from("coach_training_groups").select("coach_id,training_group_id"),
+    ]);
     const playerRows = playerResult.data ?? [];
     setGroups(groupResult.data ?? []);
+    setTrainingGroups(trainingGroupResult.data ?? []);
     setPlayers(playerRows);
     const photoEntries: Array<[string, string]> = [];
     await Promise.all(
@@ -789,6 +812,7 @@ export function PlayerAdminModule() {
     setParents(profiles.filter((profile) => parentIds.has(profile.id)));
     setRelations(relationResult.data ?? []);
     setCoachAssignments(coachGroupResult.data ?? []);
+    setCoachTrainingAssignments(coachTrainingGroupResult.data ?? []);
   }
 
   useEffect(() => {
@@ -814,6 +838,26 @@ export function PlayerAdminModule() {
     }
   }
 
+  async function saveTrainingGroup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const result = await supabase.from("training_groups").insert({
+      age_group_id: String(data.get("age_group_id") ?? ""),
+      name: String(data.get("name") ?? "").trim(),
+      description: String(data.get("description") ?? "").trim(),
+    });
+    setNotice(
+      result.error
+        ? messageError(result.error, "Kelompok latihan gagal ditambahkan")
+        : "Kelompok latihan ditambahkan",
+    );
+    if (!result.error) {
+      form.reset();
+      await load();
+    }
+  }
+
   async function savePlayer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -823,7 +867,10 @@ export function PlayerAdminModule() {
       birth_place: String(data.get("birth_place") ?? ""),
       gender: String(data.get("gender") ?? "L") as "L" | "P",
       position: String(data.get("position") ?? ""),
-      age_group_id: String(data.get("age_group_id") || "") || null,
+      age_group_id:
+        trainingGroups.find((group) => group.id === data.get("training_group_id"))?.age_group_id ??
+        (String(data.get("age_group_id") || "") || null),
+      training_group_id: String(data.get("training_group_id") || "") || null,
       address: String(data.get("address") ?? ""),
       school: String(data.get("school") ?? ""),
       jersey_number: Number(data.get("jersey_number") || 0) || null,
@@ -880,6 +927,7 @@ export function PlayerAdminModule() {
       gender: "L" | "P";
       position: string;
       age_group_id: string | null;
+      training_group_id: string | null;
       address: string;
       school: string;
       jersey_number: number | null;
@@ -1014,6 +1062,36 @@ export function PlayerAdminModule() {
     await load();
   }
 
+  async function assignTrainingGroupCoach(coachId: string, trainingGroupId: string) {
+    if (!coachId || !trainingGroupId) return;
+    const result = await supabase
+      .from("coach_training_groups")
+      .upsert(
+        { coach_id: coachId, training_group_id: trainingGroupId },
+        { onConflict: "coach_id,training_group_id", ignoreDuplicates: true },
+      );
+    setNotice(
+      result.error
+        ? messageError(result.error, "Penugasan pelatih kelompok latihan gagal")
+        : "Pelatih ditugaskan ke kelompok latihan",
+    );
+    if (!result.error) await load();
+  }
+
+  async function removeTrainingGroupCoach(coachId: string, trainingGroupId: string) {
+    const { error } = await supabase
+      .from("coach_training_groups")
+      .delete()
+      .eq("coach_id", coachId)
+      .eq("training_group_id", trainingGroupId);
+    if (error) {
+      setNotice(messageError(error, "Penugasan pelatih kelompok latihan gagal dihapus"));
+      return;
+    }
+    setNotice("Penugasan pelatih kelompok latihan dihapus");
+    await load();
+  }
+
   const parentById = new Map(parents.map((parent) => [parent.id, parent]));
   const parentIdsByPlayer = new Map<string, string[]>();
   for (const relation of relations) {
@@ -1061,6 +1139,15 @@ export function PlayerAdminModule() {
       cell: (player) =>
         groups.find((group) => group.id === player.age_group_id)?.name ?? "Tanpa kelompok",
       sortValue: (player) => groups.find((group) => group.id === player.age_group_id)?.name ?? "",
+    },
+    {
+      id: "training_group_id",
+      header: "Kelompok latihan",
+      cell: (player) =>
+        trainingGroups.find((group) => group.id === player.training_group_id)?.name ??
+        "Belum ditentukan",
+      sortValue: (player) =>
+        trainingGroups.find((group) => group.id === player.training_group_id)?.name ?? "",
     },
     {
       id: "birth_date",
@@ -1162,6 +1249,73 @@ export function PlayerAdminModule() {
                 <strong>{group.name}</strong> · {group.description}
               </span>
             ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Kelompok latihan</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form
+            onSubmit={saveTrainingGroup}
+            className="grid gap-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_minmax(12rem,1fr)_auto] sm:items-end"
+          >
+            <Field label="Kategori umur" htmlFor="training_group_age">
+              <select
+                id="training_group_age"
+                name="age_group_id"
+                required
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">Pilih kategori umur</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Nama kelompok" htmlFor="training_group_name">
+              <Input id="training_group_name" name="name" placeholder="Grup A" required />
+            </Field>
+            <Field label="Keterangan" htmlFor="training_group_description">
+              <Input id="training_group_description" name="description" />
+            </Field>
+            <Button type="submit" disabled={groups.length === 0}>
+              Tambah kelompok
+            </Button>
+          </form>
+          <div className="mt-5 grid gap-4">
+            {groups.map((group) => {
+              const children = trainingGroups.filter(
+                (trainingGroup) => trainingGroup.age_group_id === group.id,
+              );
+              return (
+                <section key={group.id} className="border-t pt-4 first:border-0 first:pt-0">
+                  <h3 className="font-semibold">{group.name}</h3>
+                  {children.length ? (
+                    <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {children.map((trainingGroup) => (
+                        <li key={trainingGroup.id} className="rounded-md border p-3 text-sm">
+                          <strong>{trainingGroup.name}</strong>
+                          {trainingGroup.description ? (
+                            <p className="mt-1 text-muted-foreground">
+                              {trainingGroup.description}
+                            </p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Belum ada kelompok latihan.
+                    </p>
+                  )}
+                </section>
+              );
+            })}
           </div>
         </CardContent>
       </Card>
@@ -1329,6 +1483,21 @@ export function PlayerAdminModule() {
                 ))}
               </select>
             </Field>
+            <Field label="Kelompok latihan" htmlFor="player_training_group">
+              <select
+                id="player_training_group"
+                name="training_group_id"
+                defaultValue={editingPlayer?.training_group_id ?? ""}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">Belum ditentukan</option>
+                {trainingGroups.map((trainingGroup) => (
+                  <option key={trainingGroup.id} value={trainingGroup.id}>
+                    {`${groups.find((group) => group.id === trainingGroup.age_group_id)?.name ?? "Kategori"} · ${trainingGroup.name}`}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="Jenis kelamin" htmlFor="player_gender">
               <select
                 id="player_gender"
@@ -1376,7 +1545,7 @@ export function PlayerAdminModule() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Penugasan pelatih</CardTitle>
+          <CardTitle>Penugasan pelatih kategori umur</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -1436,6 +1605,91 @@ export function PlayerAdminModule() {
             ))}
             {coachAssignments.length === 0 ? (
               <p className="text-sm text-muted-foreground">Belum ada penugasan pelatih.</p>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Penugasan pelatih kelompok latihan</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+            <select
+              aria-label="Pilih pelatih untuk kelompok latihan"
+              value={selectedCoachId}
+              onChange={(event) => setSelectedCoachId(event.target.value)}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Pilih pelatih</option>
+              {coaches.map((coach) => (
+                <option key={coach.id} value={coach.id}>
+                  {coach.full_name || coach.email}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Pilih kelompok latihan untuk pelatih"
+              value={selectedCoachTrainingGroupId}
+              onChange={(event) => setSelectedCoachTrainingGroupId(event.target.value)}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Pilih kelompok latihan</option>
+              {trainingGroups.map((trainingGroup) => (
+                <option key={trainingGroup.id} value={trainingGroup.id}>
+                  {`${groups.find((group) => group.id === trainingGroup.age_group_id)?.name ?? "Kategori"} · ${trainingGroup.name}`}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              disabled={!selectedCoachId || !selectedCoachTrainingGroupId}
+              onClick={() =>
+                void assignTrainingGroupCoach(selectedCoachId, selectedCoachTrainingGroupId)
+              }
+            >
+              Tugaskan
+            </Button>
+          </div>
+          <div className="mt-4 grid gap-2">
+            {coachTrainingAssignments.map((assignment) => {
+              const trainingGroup = trainingGroups.find(
+                (group) => group.id === assignment.training_group_id,
+              );
+              const coach = coaches.find((item) => item.id === assignment.coach_id);
+              return (
+                <div
+                  key={`${assignment.coach_id}-${assignment.training_group_id}`}
+                  className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
+                >
+                  <span>
+                    {coach?.full_name || coach?.email || "Pelatih"}
+                    {" - "}
+                    {groups.find((group) => group.id === trainingGroup?.age_group_id)?.name ??
+                      "Kategori"}
+                    {" · "}
+                    {trainingGroup?.name ?? "Kelompok latihan"}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      void removeTrainingGroupCoach(
+                        assignment.coach_id,
+                        assignment.training_group_id,
+                      )
+                    }
+                  >
+                    Hapus penugasan
+                  </Button>
+                </div>
+              );
+            })}
+            {coachTrainingAssignments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Belum ada penugasan pelatih kelompok latihan.
+              </p>
             ) : null}
           </div>
         </CardContent>
@@ -1513,64 +1767,240 @@ export function PlayerAdminModule() {
   );
 }
 
+type TrainingSession = {
+  id: string;
+  age_group_id: string;
+  training_group_id: string | null;
+  session_date: string;
+  start_time: string;
+  end_time: string;
+  location: string;
+  topic: string;
+};
+
+function trainingError(error: unknown, fallback: string) {
+  if (error instanceof Error) return error.message;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
+  }
+  return fallback;
+}
+
 export function TrainingModule({ admin }: { admin: boolean }) {
   const [groups, setGroups] = useState<Array<{ id: string; name: string }>>([]);
-  const [sessions, setSessions] = useState<
-    Array<{
-      id: string;
-      age_group_id: string;
-      session_date: string;
-      start_time: string;
-      end_time: string;
-      location: string;
-      topic: string;
-    }>
+  const [trainingGroups, setTrainingGroups] = useState<
+    Array<{ id: string; age_group_id: string; name: string }>
   >([]);
+  const [sessions, setSessions] = useState<TrainingSession[]>([]);
+  const [editingSession, setEditingSession] = useState<TrainingSession | null>(null);
+  const [groupFilter, setGroupFilter] = useState("all");
+  const [periodFilter, setPeriodFilter] = useState<"all" | "upcoming" | "past">("all");
+  const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deletingSessionId, setDeletingSessionId] = useState("");
 
-  async function load() {
-    const [groupResult, sessionResult] = await Promise.all([
-      supabase.from("age_groups").select("id,name").order("sort_order"),
-      supabase
-        .from("training_sessions")
-        .select("id,age_group_id,session_date,start_time,end_time,location,topic")
-        .order("session_date", { ascending: false }),
-    ]);
-    setGroups(groupResult.data ?? []);
-    setSessions(sessionResult.data ?? []);
-  }
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const [
+        groupResult,
+        trainingGroupResult,
+        sessionResult,
+        coachGroupResult,
+        coachTrainingGroupResult,
+      ] = await Promise.all([
+        supabase.from("age_groups").select("id,name").order("sort_order"),
+        supabase.from("training_groups").select("id,age_group_id,name").order("name"),
+        supabase
+          .from("training_sessions")
+          .select(
+            "id,age_group_id,training_group_id,session_date,start_time,end_time,location,topic",
+          )
+          .order("session_date", { ascending: true })
+          .order("start_time", { ascending: true }),
+        supabase.from("coach_groups").select("age_group_id"),
+        supabase.from("coach_training_groups").select("training_group_id"),
+      ]);
+      const error =
+        groupResult.error ??
+        trainingGroupResult.error ??
+        sessionResult.error ??
+        coachGroupResult.error ??
+        coachTrainingGroupResult.error;
+      if (error) throw error;
+
+      const availableGroups = groupResult.data ?? [];
+      const assignedAgeGroupIds = new Set(
+        (coachGroupResult.data ?? []).map((assignment) => assignment.age_group_id),
+      );
+      const trainingGroupRows = trainingGroupResult.data ?? [];
+      const assignedTrainingGroupIds = new Set(
+        (coachTrainingGroupResult.data ?? []).map((assignment) => assignment.training_group_id),
+      );
+      for (const trainingGroup of trainingGroupRows) {
+        if (assignedTrainingGroupIds.has(trainingGroup.id)) {
+          assignedAgeGroupIds.add(trainingGroup.age_group_id);
+        }
+      }
+      setGroups(
+        admin
+          ? availableGroups
+          : availableGroups.filter((group) => assignedAgeGroupIds.has(group.id)),
+      );
+      setTrainingGroups(
+        admin
+          ? trainingGroupRows
+          : trainingGroupRows.filter((group) => assignedTrainingGroupIds.has(group.id)),
+      );
+      setSessions(sessionResult.data ?? []);
+    } catch (error) {
+      setLoadError(trainingError(error, "Jadwal latihan gagal dimuat."));
+    } finally {
+      setLoading(false);
+    }
+  }, [admin]);
+
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const result = await supabase.from("training_sessions").insert({
-      age_group_id: String(data.get("age_group_id")),
-      session_date: String(data.get("session_date")),
-      start_time: String(data.get("start_time")),
-      end_time: String(data.get("end_time")),
-      location: String(data.get("location")),
-      topic: String(data.get("topic") ?? ""),
-    });
-    setNotice(
-      result.error
-        ? messageError(result.error, "Jadwal gagal disimpan")
-        : "Jadwal latihan tersimpan",
-    );
-    if (!result.error) {
-      event.currentTarget.reset();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const startTime = String(data.get("start_time") ?? "");
+    const endTime = String(data.get("end_time") ?? "");
+    if (!isValidTrainingTimeRange(startTime, endTime)) {
+      setNotice("Waktu selesai harus setelah waktu mulai.");
+      return;
+    }
+
+    const trainingGroupId = String(data.get("training_group_id") || "") || null;
+    const trainingGroup = trainingGroups.find((group) => group.id === trainingGroupId);
+    const values = {
+      age_group_id: trainingGroup?.age_group_id ?? String(data.get("age_group_id") ?? ""),
+      training_group_id: trainingGroupId,
+      session_date: String(data.get("session_date") ?? ""),
+      start_time: startTime,
+      end_time: endTime,
+      location: String(data.get("location") ?? "").trim(),
+      topic: String(data.get("topic") ?? "").trim(),
+    };
+    setSaving(true);
+    setNotice("");
+    try {
+      if (editingSession) {
+        const result = await supabase
+          .from("training_sessions")
+          .update(values)
+          .eq("id", editingSession.id);
+        if (result.error) throw result.error;
+      } else {
+        const result = await supabase.from("training_sessions").insert(values);
+        if (result.error) throw result.error;
+      }
+      setNotice(editingSession ? "Jadwal latihan diperbarui." : "Jadwal latihan tersimpan.");
+      form.reset();
+      setEditingSession(null);
       await load();
+    } catch (error) {
+      setNotice(trainingError(error, "Jadwal latihan gagal disimpan."));
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function remove(id: string) {
-    if (!window.confirm("Hapus jadwal latihan ini?")) return;
-    const { error } = await supabase.from("training_sessions").delete().eq("id", id);
-    setNotice(error ? messageError(error, "Jadwal gagal dihapus") : "Jadwal berhasil dihapus");
-    if (!error) await load();
+  async function remove(session: TrainingSession) {
+    if (
+      !window.confirm(
+        "Hapus jadwal ini? Jadwal yang sudah memiliki absensi tidak dapat dihapus.",
+      )
+    ) {
+      return;
+    }
+    setDeletingSessionId(session.id);
+    setNotice("");
+    try {
+      const attendance = await supabase
+        .from("attendance")
+        .select("id", { count: "exact", head: true })
+        .eq("session_id", session.id);
+      if (attendance.error) throw attendance.error;
+      if ((attendance.count ?? 0) > 0) {
+        setNotice("Jadwal ini sudah memiliki absensi. Riwayat absensi harus dipertahankan.");
+        return;
+      }
+
+      const result = await supabase.from("training_sessions").delete().eq("id", session.id);
+      if (result.error) throw result.error;
+      setSessions((current) => current.filter((item) => item.id !== session.id));
+      if (editingSession?.id === session.id) setEditingSession(null);
+      setNotice("Jadwal latihan berhasil dihapus.");
+    } catch (error) {
+      setNotice(trainingError(error, "Jadwal latihan gagal dihapus."));
+    } finally {
+      setDeletingSessionId("");
+    }
   }
+
+  function edit(session: TrainingSession) {
+    setEditingSession(session);
+    setNotice("");
+  }
+
+  function cancelEdit() {
+    setEditingSession(null);
+    setNotice("");
+  }
+
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const currentTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const groupNames = new Map(groups.map((group) => [group.id, group.name]));
+  const trainingGroupNames = new Map(trainingGroups.map((group) => [group.id, group.name]));
+  const isUpcoming = (session: TrainingSession) =>
+    session.session_date > today ||
+    (session.session_date === today && jam(session.start_time) >= currentTime);
+  const searchTerm = search.trim().toLocaleLowerCase("id-ID");
+  const matchingSessions = sessions.filter((session) => {
+    const upcoming = isUpcoming(session);
+    const trainingGroupName = session.training_group_id
+      ? (trainingGroupNames.get(session.training_group_id) ?? "")
+      : "";
+    const groupName = `${groupNames.get(session.age_group_id) ?? "Kelompok"} ${trainingGroupName}`;
+    const matchesSearch = `${groupName} ${session.location} ${session.topic}`
+      .toLocaleLowerCase("id-ID")
+      .includes(searchTerm);
+    return (
+      (groupFilter === "all" || session.age_group_id === groupFilter) &&
+      (periodFilter === "all" || (periodFilter === "upcoming" ? upcoming : !upcoming)) &&
+      matchesSearch
+    );
+  });
+  const upcomingSessions = matchingSessions
+    .filter(isUpcoming)
+    .sort((first, second) =>
+      `${first.session_date}${first.start_time}`.localeCompare(
+        `${second.session_date}${second.start_time}`,
+      ),
+    );
+  const pastSessions = matchingSessions
+    .filter((session) => !isUpcoming(session))
+    .sort((first, second) =>
+      `${second.session_date}${second.start_time}`.localeCompare(
+        `${first.session_date}${first.start_time}`,
+      ),
+    );
 
   return (
     <Card>
@@ -1580,12 +2010,22 @@ export function TrainingModule({ admin }: { admin: boolean }) {
           Jadwal latihan
         </CardTitle>
       </CardHeader>
-      <CardContent>
-        <form onSubmit={save} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <CardContent className="space-y-6">
+        <form
+          key={editingSession?.id ?? "new"}
+          onSubmit={save}
+          className="grid gap-3 border-b pb-6 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          <div className="sm:col-span-2 lg:col-span-3">
+            <h3 className="font-display text-lg font-bold uppercase">
+              {editingSession ? "Ubah jadwal" : "Tambah jadwal"}
+            </h3>
+          </div>
           <Field label="Kelompok umur" htmlFor="session_group">
             <select
               id="session_group"
               name="age_group_id"
+              defaultValue={editingSession?.age_group_id ?? ""}
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
               required
             >
@@ -1597,50 +2037,213 @@ export function TrainingModule({ admin }: { admin: boolean }) {
               ))}
             </select>
           </Field>
+          <Field label="Kelompok latihan" htmlFor="session_training_group">
+            <select
+              id="session_training_group"
+              name="training_group_id"
+              defaultValue={editingSession?.training_group_id ?? ""}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Seluruh kategori umur</option>
+              {trainingGroups.map((trainingGroup) => (
+                <option key={trainingGroup.id} value={trainingGroup.id}>
+                  {groupNames.get(trainingGroup.age_group_id) ?? "Kategori"} · {trainingGroup.name}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Tanggal" htmlFor="session_date">
-            <Input id="session_date" name="session_date" type="date" required />
+            <Input
+              id="session_date"
+              name="session_date"
+              type="date"
+              defaultValue={editingSession?.session_date}
+              required
+            />
           </Field>
           <Field label="Mulai" htmlFor="start_time">
-            <Input id="start_time" name="start_time" type="time" defaultValue="16:00" required />
+            <Input
+              id="start_time"
+              name="start_time"
+              type="time"
+              defaultValue={editingSession ? jam(editingSession.start_time) : "16:00"}
+              required
+            />
           </Field>
           <Field label="Selesai" htmlFor="end_time">
-            <Input id="end_time" name="end_time" type="time" defaultValue="17:30" required />
+            <Input
+              id="end_time"
+              name="end_time"
+              type="time"
+              defaultValue={editingSession ? jam(editingSession.end_time) : "17:30"}
+              required
+            />
           </Field>
           <Field label="Lokasi" htmlFor="location">
-            <Input id="location" name="location" required />
+            <Input
+              id="location"
+              name="location"
+              defaultValue={editingSession?.location ?? ""}
+              required
+            />
           </Field>
           <Field label="Materi" htmlFor="topic">
-            <Input id="topic" name="topic" />
+            <Input id="topic" name="topic" defaultValue={editingSession?.topic ?? ""} />
           </Field>
-          <div className="lg:col-span-3">
-            <Button type="submit">Tambah jadwal</Button>
+          <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
+            <Button type="submit" disabled={saving || loading || groups.length === 0}>
+              {saving ? "Menyimpan..." : editingSession ? "Simpan perubahan" : "Tambah jadwal"}
+            </Button>
+            {editingSession ? (
+              <Button type="button" variant="outline" onClick={cancelEdit} disabled={saving}>
+                Batal
+              </Button>
+            ) : null}
+            {groups.length === 0 && !loading ? (
+              <p className="self-center text-sm text-muted-foreground">
+                Tidak ada kelompok yang dapat dikelola.
+              </p>
+            ) : null}
           </div>
         </form>
-        {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
-        <div className="mt-5 grid gap-3">
-          {sessions.map((session) => (
-            <div
-              key={session.id}
-              className="flex items-center justify-between gap-3 rounded-md border p-4"
-            >
-              <div>
-                <p className="font-semibold">
-                  {session.session_date} · {session.start_time.slice(0, 5)}-
-                  {session.end_time.slice(0, 5)}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {groups.find((group) => group.id === session.age_group_id)?.name ?? "Kelompok"} ·{" "}
-                  {session.location} · {session.topic}
-                </p>
-              </div>
-              {admin ? (
-                <Button size="sm" variant="outline" onClick={() => void remove(session.id)}>
-                  Hapus
-                </Button>
-              ) : null}
+
+        {notice ? (
+          <p role="status" className="rounded-md bg-primary/5 p-3 text-sm">
+            {notice}
+          </p>
+        ) : null}
+        {loadError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
+            <p>{loadError}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
+              Coba lagi
+            </Button>
+          </div>
+        ) : null}
+
+        <section aria-labelledby="training-session-list-title">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 id="training-session-list-title" className="font-display text-lg font-bold uppercase">
+                Daftar jadwal
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {upcomingSessions.length} mendatang · {pastSessions.length} riwayat
+              </p>
             </div>
-          ))}
-        </div>
+            <div className="grid w-full gap-2 sm:grid-cols-[minmax(12rem,1fr)_12rem_12rem] lg:w-auto">
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Cari lokasi atau materi"
+                aria-label="Cari jadwal latihan"
+              />
+              <select
+                aria-label="Filter kelompok umur"
+                value={groupFilter}
+                onChange={(event) => setGroupFilter(event.target.value)}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="all">Semua kelompok</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter periode jadwal"
+                value={periodFilter}
+                onChange={(event) =>
+                  setPeriodFilter(event.target.value as "all" | "upcoming" | "past")
+                }
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="all">Semua periode</option>
+                <option value="upcoming">Mendatang</option>
+                <option value="past">Riwayat</option>
+              </select>
+            </div>
+          </div>
+
+          {loading && sessions.length === 0 ? (
+            <p className="mt-4 text-sm text-muted-foreground">Memuat jadwal latihan...</p>
+          ) : matchingSessions.length ? (
+            <div className="mt-4 space-y-5">
+              {[
+                { title: "Jadwal mendatang", records: upcomingSessions, upcoming: true },
+                { title: "Riwayat latihan", records: pastSessions, upcoming: false },
+              ].map(({ title, records, upcoming }) =>
+                records.length ? (
+                  <section key={title} aria-label={title}>
+                    <h4 className="mb-2 text-sm font-semibold">{title}</h4>
+                    <div className="grid gap-2">
+                      {records.map((session) => (
+                        <article
+                          key={session.id}
+                          className="flex flex-col justify-between gap-3 rounded-md border p-4 sm:flex-row sm:items-center"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold">
+                              {tanggal(session.session_date, "EEEE, d MMM yyyy")} · {jam(session.start_time)}-
+                              {jam(session.end_time)}
+                            </p>
+                            <p className="mt-1 truncate text-sm text-muted-foreground">
+                              {groupNames.get(session.age_group_id) ?? "Kelompok"}
+                              {session.training_group_id
+                                ? ` · ${trainingGroupNames.get(session.training_group_id) ?? "Kelompok latihan"}`
+                                : ""}
+                              {` · ${session.location}`}
+                            </p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              {session.topic || "Materi belum ditentukan"}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            <span
+                              className={`mr-1 rounded-sm px-2 py-1 text-xs font-semibold ${
+                                upcoming ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {upcoming ? "Mendatang" : "Riwayat"}
+                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={saving || Boolean(deletingSessionId)}
+                              onClick={() => edit(session)}
+                            >
+                              <Pencil /> Ubah
+                            </Button>
+                            {admin ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                disabled={saving || Boolean(deletingSessionId)}
+                                onClick={() => void remove(session)}
+                              >
+                                <Trash2 />
+                                {deletingSessionId === session.id ? "Menghapus..." : "Hapus"}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                ) : null,
+              )}
+            </div>
+          ) : !loading && !loadError ? (
+            <p className="mt-4 rounded-md border border-dashed p-6 text-sm text-muted-foreground">
+              {sessions.length
+                ? "Tidak ada jadwal yang sesuai dengan filter."
+                : "Belum ada jadwal latihan."}
+            </p>
+          ) : null}
+        </section>
       </CardContent>
     </Card>
   );
@@ -1654,11 +2257,18 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
       start_time: string;
       end_time: string;
       age_group_id: string;
+      training_group_id: string | null;
     }>
   >([]);
   const [groups, setGroups] = useState<Array<{ id: string; name: string }>>([]);
+  const [trainingGroups, setTrainingGroups] = useState<Array<{ id: string; name: string }>>([]);
   const [players, setPlayers] = useState<
-    Array<{ id: string; full_name: string; age_group_id: string | null }>
+    Array<{
+      id: string;
+      full_name: string;
+      age_group_id: string | null;
+      training_group_id: string | null;
+    }>
   >([]);
   const [sessionId, setSessionId] = useState("");
   const [statuses, setStatuses] = useState<
@@ -1670,23 +2280,26 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
 
   useEffect(() => {
     void (async () => {
-      const [sessionResult, playerResult, groupResult] = await Promise.all([
+      const [sessionResult, playerResult, groupResult, trainingGroupResult] = await Promise.all([
         supabase
           .from("training_sessions")
-          .select("id,session_date,start_time,end_time,age_group_id")
+          .select("id,session_date,start_time,end_time,age_group_id,training_group_id")
           .order("session_date", { ascending: false }),
         supabase
           .from("players")
-          .select("id,full_name,age_group_id")
+          .select("id,full_name,age_group_id,training_group_id")
           .eq("status", "aktif")
           .order("full_name"),
         supabase.from("age_groups").select("id,name").order("sort_order"),
+        supabase.from("training_groups").select("id,name").order("name"),
       ]);
-      const error = sessionResult.error ?? playerResult.error ?? groupResult.error;
+      const error =
+        sessionResult.error ?? playerResult.error ?? groupResult.error ?? trainingGroupResult.error;
       setLoadError(error ? messageError(error, "Data absensi gagal dimuat") : "");
       setSessions(sessionResult.data ?? []);
       setPlayers(playerResult.data ?? []);
       setGroups(groupResult.data ?? []);
+      setTrainingGroups(trainingGroupResult.data ?? []);
     })();
   }, []);
 
@@ -1720,7 +2333,11 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
 
   const selected = sessions.find((session) => session.id === sessionId);
   const visiblePlayers = selected
-    ? players.filter((player) => player.age_group_id === selected.age_group_id)
+    ? players.filter(
+        (player) =>
+          player.age_group_id === selected.age_group_id &&
+          (!selected.training_group_id || player.training_group_id === selected.training_group_id),
+      )
     : [];
 
   async function saveAttendance() {
@@ -1770,10 +2387,20 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
             {sessions.map((session) => {
               const groupName =
                 groups.find((group) => group.id === session.age_group_id)?.name ?? "Kelompok";
+              const trainingGroupName = session.training_group_id
+                ? trainingGroups.find((group) => group.id === session.training_group_id)?.name
+                : null;
+              const sessionLabel = [
+                session.session_date,
+                groupName,
+                trainingGroupName,
+                `${session.start_time.slice(0, 5)}-${session.end_time.slice(0, 5)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ");
               return (
                 <option key={session.id} value={session.id}>
-                  {session.session_date} · {groupName} · {session.start_time.slice(0, 5)}-
-                  {session.end_time.slice(0, 5)}
+                  {sessionLabel}
                 </option>
               );
             })}

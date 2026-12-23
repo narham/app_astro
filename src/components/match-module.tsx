@@ -85,15 +85,12 @@ export function MatchModule() {
     }
     let visibleGroups = groupResult.data ?? [];
     if (!auth.isAdmin && auth.user?.id) {
-      const { data: assignments, error } = await supabase
-        .from("coach_groups")
-        .select("age_group_id")
-        .eq("coach_id", auth.user.id);
+      const { data: assignedGroupIds, error } = await supabase.rpc("my_match_age_group_ids");
       if (error) {
         setNotice(errorMessage(error, "Kelompok pelatih gagal dimuat."));
         return;
       }
-      const groupIds = new Set((assignments ?? []).map((assignment) => assignment.age_group_id));
+      const groupIds = new Set(assignedGroupIds ?? []);
       visibleGroups = visibleGroups.filter((group) => groupIds.has(group.id));
     }
     const groupNames = new Map(visibleGroups.map((group) => [group.id, group.name]));
