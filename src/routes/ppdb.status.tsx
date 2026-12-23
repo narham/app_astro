@@ -16,7 +16,9 @@ export const Route = createFileRoute("/ppdb/status")({
       { title: "Cek Status Pendaftaran - SSB Astro M.E Makassar" },
       { name: "description", content: "Pantau status pendaftaran calon pemain SSB Astro M.E Makassar." },
       { property: "og:title", content: "Cek Status Pendaftaran - SSB Astro M.E Makassar" },
+      { property: "og:description", content: "Lihat status seleksi dan pembayaran PPDB SSB Astro M.E Makassar." },
       { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: PpdbStatus,
@@ -117,7 +119,7 @@ function PpdbStatus() {
               </div>
               {result.admin_note ? <div className="rounded-md bg-muted p-4"><p className="text-xs font-semibold text-muted-foreground">Catatan admin</p><p className="mt-1 text-sm">{result.admin_note}</p></div> : null}
 
-              {result.status === "baru" && result.payment_status === "belum" ? (
+              {result.status === "baru" && result.payment_method === "transfer" && result.payment_status === "belum" ? (
                 <form onSubmit={handleProof} className="rounded-md border p-4">
                   <p className="font-semibold">Lampirkan bukti transfer</p>
                   <p className="mt-1 text-sm text-muted-foreground">Gunakan berkas gambar atau PDF maksimal 5 MB.</p>

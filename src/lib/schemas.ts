@@ -11,7 +11,7 @@ export const ppdbSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal lahir wajib diisi")
       .refine((d) => new Date(d).getTime() < Date.now(), "Tanggal lahir tidak valid"),
-    birth_place: text(100),
+    birth_place: z.string().trim().min(2, "Tempat lahir wajib diisi").max(100),
     gender: z.enum(["L", "P"]),
     position: text(50),
     school: text(100),

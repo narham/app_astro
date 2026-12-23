@@ -192,9 +192,11 @@ function Index() {
             <h2 className="font-display text-3xl font-bold uppercase">Siap bergabung?</h2>
             <p className="mt-1 opacity-90">Daftarkan putra-putri Anda secara online, lalu pantau statusnya kapan saja.</p>
           </div>
-          <Button asChild size="lg" variant="secondary">
-            <Link to="/ppdb">Buka Formulir PPDB</Link>
-          </Button>
+          {settings.ppdb_open ? (
+            <Button asChild size="lg" variant="secondary">
+              <Link to="/ppdb">Buka Formulir PPDB</Link>
+            </Button>
+          ) : null}
         </div>
       </section>
     </SiteLayout>
