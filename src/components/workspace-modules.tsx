@@ -140,6 +140,7 @@ export function AdminContentModule() {
         : "Pengaturan situs tersimpan",
     );
     setBusy("");
+    if (!result.error) await load();
   }
 
   async function savePost(event: FormEvent<HTMLFormElement>) {
@@ -378,7 +379,14 @@ export function AdminContentModule() {
               />
             </Field>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="ppdb_open" defaultChecked={settings.ppdb_open} />{" "}
+              <input
+                type="checkbox"
+                name="ppdb_open"
+                checked={settings.ppdb_open}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, ppdb_open: event.target.checked }))
+                }
+              />{" "}
               Pendaftaran PPDB dibuka
             </label>
             <div className="sm:col-span-2">
@@ -984,7 +992,13 @@ export function TrainingModule({ admin }: { admin: boolean }) {
 
 export function AttendanceModule({ admin }: { admin: boolean }) {
   const [sessions, setSessions] = useState<
-    Array<{ id: string; session_date: string; age_group_id: string }>
+    Array<{
+      id: string;
+      session_date: string;
+      start_time: string;
+      end_time: string;
+      age_group_id: string;
+    }>
   >([]);
   const [players, setPlayers] = useState<
     Array<{ id: string; full_name: string; age_group_id: string | null }>
@@ -997,21 +1011,48 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
 
   useEffect(() => {
     void (async () => {
-      const [sessionResult, playerResult] = await Promise.all([
+      const [sessionResult, playerResult, groupResult] = await Promise.all([
         supabase
           .from("training_sessions")
-          .select("id,session_date,age_group_id")
+          .select("id,session_date,start_time,end_time,age_group_id")
           .order("session_date", { ascending: false }),
         supabase
           .from("players")
           .select("id,full_name,age_group_id")
           .eq("status", "aktif")
           .order("full_name"),
+        supabase.from("age_groups").select("id,name").order("sort_order"),
       ]);
       setSessions(sessionResult.data ?? []);
       setPlayers(playerResult.data ?? []);
+      setGroups(groupResult.data ?? []);
     })();
   }, []);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    void supabase
+      .from("attendance")
+      .select("player_id,status,note")
+      .eq("session_id", sessionId)
+      .then((result) => {
+        const restored: Record<
+          string,
+          { status: "hadir" | "izin" | "sakit" | "alpa"; note: string }
+        > = {};
+        for (const row of result.data ?? []) {
+          if (
+            row.status === "hadir" ||
+            row.status === "izin" ||
+            row.status === "sakit" ||
+            row.status === "alpa"
+          ) {
+            restored[row.player_id] = { status: row.status, note: row.note };
+          }
+        }
+        setStatuses(restored);
+      });
+  }, [sessionId]);
 
   const selected = sessions.find((session) => session.id === sessionId);
   const visiblePlayers = selected
@@ -1051,11 +1092,16 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
             className="h-10 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="">Pilih sesi</option>
-            {sessions.map((session) => (
-              <option key={session.id} value={session.id}>
-                {session.session_date}
-              </option>
-            ))}
+            {sessions.map((session) => {
+              const groupName =
+                groups.find((group) => group.id === session.age_group_id)?.name ?? "Kelompok";
+              return (
+                <option key={session.id} value={session.id}>
+                  {session.session_date} · {groupName} · {session.start_time.slice(0, 5)}-
+                  {session.end_time.slice(0, 5)}
+                </option>
+              );
+            })}
           </select>
         </Field>
         {visiblePlayers.length === 0 ? (
@@ -1187,7 +1233,11 @@ export function AssessmentModule() {
             />
           </Field>
           {(["teknik", "fisik", "taktik", "sikap"] as const).map((key) => (
-            <Field key={key} label={`${key[0].toUpperCase()}${key.slice(1)} (0-100)`} htmlFor={key}>
+            <Field
+              key={key}
+              label={`${key.charAt(0).toUpperCase()}${key.slice(1)} (0-100)`}
+              htmlFor={key}
+            >
               <Input
                 id={key}
                 type="number"
@@ -1594,7 +1644,7 @@ export function FeeAdminModule() {
         period: `${period}-01`,
         amount: monthlyFee,
       })),
-      { onConflict: "player_id,period", ignoreDuplicates: false },
+      { onConflict: "player_id,period", ignoreDuplicates: true },
     );
     setNotice(
       result.error
@@ -1666,7 +1716,9 @@ export function FeeAdminModule() {
                       variant="outline"
                       type="button"
                       onClick={async () => {
-                        const url = await signedUrl(invoice.proof_path);
+                        const proofPath = invoice.proof_path;
+                        if (!proofPath) return;
+                        const url = await signedUrl(proofPath);
                         if (url) window.open(url, "_blank", "noopener,noreferrer");
                       }}
                     >

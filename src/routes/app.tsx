@@ -14,9 +14,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
+import { suggestAgeGroup } from "@/lib/rules";
 import { acceptPpdb, createAccount, revokeRole, updateAccount } from "@/lib/admin.functions";
 import { signedUrl } from "@/lib/files";
 import {
@@ -60,19 +62,22 @@ function AppWorkspace() {
       parent_name: string;
       parent_email: string;
       payment_status: string;
+      birth_date: string;
       photo_path: string | null;
       document_path: string | null;
       payment_proof_path: string | null;
     }>
   >([]);
   const [ageGroups, setAgeGroups] = useState<Array<{ id: string; name: string }>>([]);
-  const [selectedGroupId, setSelectedGroupId] = useState("");
+  const [selectedGroupIds, setSelectedGroupIds] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState("");
   const [accountNotice, setAccountNotice] = useState("");
   const [activeAccounts, setActiveAccounts] = useState<
     Array<{ id: string; full_name: string; email: string; role: string }>
   >([]);
   const [tempPassword, setTempPassword] = useState("");
+  const [ppdbNotice, setPpdbNotice] = useState("");
+  const [ppdbTempPassword, setPpdbTempPassword] = useState("");
 
   useEffect(() => {
     if (!auth.loading && !auth.session) void navigate({ to: "/masuk" });
@@ -106,7 +111,7 @@ function AppWorkspace() {
       supabase
         .from("ppdb_applications")
         .select(
-          "id,reg_code,child_name,parent_name,parent_email,payment_status,photo_path,document_path,payment_proof_path",
+          "id,reg_code,child_name,parent_name,parent_email,payment_status,birth_date,photo_path,document_path,payment_proof_path",
         )
         .eq("status", "baru")
         .order("created_at", { ascending: false }),
@@ -128,8 +133,22 @@ function AppWorkspace() {
         .map((profile) => ({ ...profile, role: roleMap.get(profile.id) ?? "" }))
         .filter((profile) => profile.role),
     );
-    if (!selectedGroupId && groupRows.data?.[0]) setSelectedGroupId(groupRows.data[0].id);
-  }, [selectedGroupId]);
+    setSelectedGroupIds((current) => {
+      const next = { ...current };
+      for (const application of applicationRows.data ?? []) {
+        if (!next[application.id]) {
+          const suggested = suggestAgeGroup(
+            application.birth_date,
+            new Date(),
+            (groupRows.data ?? []).map((group) => group.name),
+          );
+          const suggestedGroup = (groupRows.data ?? []).find((group) => group.name === suggested);
+          next[application.id] = suggestedGroup?.id ?? groupRows.data?.[0]?.id ?? "";
+        }
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (auth.isAdmin) void loadAdminData();
@@ -173,11 +192,21 @@ function AppWorkspace() {
   }
 
   async function acceptApplication(id: string) {
-    if (!selectedGroupId) return;
+    const ageGroupId = selectedGroupIds[id];
+    if (!ageGroupId) return;
     setBusyId(id);
-    await acceptPpdb({ data: { applicationId: id, ageGroupId: selectedGroupId } });
-    await loadAdminData();
-    setBusyId("");
+    setPpdbNotice("");
+    setPpdbTempPassword("");
+    try {
+      const result = await acceptPpdb({ data: { applicationId: id, ageGroupId } });
+      setPpdbTempPassword(result.tempPassword ?? "");
+      setPpdbNotice(`Pendaftaran diterima. Akun orang tua: ${result.email}`);
+      await loadAdminData();
+    } catch (error) {
+      setPpdbNotice(error instanceof Error ? error.message : "Pendaftaran gagal diproses.");
+    } finally {
+      setBusyId("");
+    }
   }
 
   async function revokeAccountRole(id: string, role: "admin" | "pelatih" | "orang_tua") {
@@ -202,9 +231,42 @@ function AppWorkspace() {
 
   async function rejectApplication(id: string) {
     setBusyId(id);
-    await supabase.from("ppdb_applications").update({ status: "ditolak" }).eq("id", id);
-    await loadAdminData();
-    setBusyId("");
+    setPpdbNotice("");
+    try {
+      const { error } = await supabase
+        .from("ppdb_applications")
+        .update({ status: "ditolak", admin_note: "Pendaftaran ditolak oleh admin." })
+        .eq("id", id);
+      if (error) throw error;
+      setPpdbNotice("Pendaftaran ditolak.");
+      await loadAdminData();
+    } catch (error) {
+      setPpdbNotice(error instanceof Error ? error.message : "Pendaftaran gagal ditolak.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function verifyApplicationPayment(id: string, paymentStatus: "lunas" | "belum") {
+    setBusyId(id);
+    setPpdbNotice("");
+    try {
+      const { error } = await supabase
+        .from("ppdb_applications")
+        .update({ payment_status: paymentStatus })
+        .eq("id", id);
+      if (error) throw error;
+      setPpdbNotice(
+        paymentStatus === "lunas"
+          ? "Pembayaran PPDB ditandai lunas."
+          : "Status pembayaran dikembalikan belum dibayar.",
+      );
+      await loadAdminData();
+    } catch (error) {
+      setPpdbNotice(error instanceof Error ? error.message : "Status pembayaran gagal diperbarui.");
+    } finally {
+      setBusyId("");
+    }
   }
 
   if (auth.loading)
@@ -292,22 +354,20 @@ function AppWorkspace() {
               />
             </TabsContent>
             <TabsContent value="ppdb" className="mt-6">
-              <div className="mb-4 max-w-xs">
-                <Label htmlFor="age_group">Kelompok umur penerimaan</Label>
-                <select
-                  id="age_group"
-                  value={selectedGroupId}
-                  onChange={(event) => setSelectedGroupId(event.target.value)}
-                  className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="">Pilih kelompok umur</option>
-                  {ageGroups.map((group) => (
-                    <option key={group.id} value={group.id}>
-                      {group.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {ppdbNotice ? (
+                <p className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+                  {ppdbNotice}
+                </p>
+              ) : null}
+              {ppdbTempPassword ? (
+                <div className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
+                  <p className="font-semibold">Kata sandi sementara akun orang tua</p>
+                  <p className="mt-1 font-mono text-base">{ppdbTempPassword}</p>
+                  <p className="mt-2 text-muted-foreground">
+                    Berikan sekali kepada orang tua. Sistem tidak menampilkannya kembali.
+                  </p>
+                </div>
+              ) : null}
               {applications.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Tidak ada PPDB yang menunggu seleksi.
@@ -328,7 +388,48 @@ function AppWorkspace() {
                             {PAYMENT_STATUS_LABEL[application.payment_status] ??
                               application.payment_status}
                           </p>
+                          <div className="mt-3 max-w-xs">
+                            <Label htmlFor={`age_group_${application.id}`}>Kelompok umur</Label>
+                            <select
+                              id={`age_group_${application.id}`}
+                              value={selectedGroupIds[application.id] ?? ""}
+                              onChange={(event) =>
+                                setSelectedGroupIds((current) => ({
+                                  ...current,
+                                  [application.id]: event.target.value,
+                                }))
+                              }
+                              className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                              <option value="">Pilih kelompok umur</option>
+                              {ageGroups.map((group) => (
+                                <option key={group.id} value={group.id}>
+                                  {group.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                           <div className="mt-3 flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={
+                                busyId === application.id || application.payment_status === "lunas"
+                              }
+                              onClick={() => void verifyApplicationPayment(application.id, "lunas")}
+                            >
+                              Bayar lunas
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={
+                                busyId === application.id || application.payment_status === "belum"
+                              }
+                              onClick={() => void verifyApplicationPayment(application.id, "belum")}
+                            >
+                              Belum bayar
+                            </Button>
                             {application.photo_path ? (
                               <Button
                                 size="sm"
@@ -364,7 +465,9 @@ function AppWorkspace() {
                         <div className="flex gap-2">
                           <Button
                             size="sm"
-                            disabled={busyId === application.id || !selectedGroupId}
+                            disabled={
+                              busyId === application.id || !selectedGroupIds[application.id]
+                            }
                             onClick={() => void acceptApplication(application.id)}
                           >
                             Terima
