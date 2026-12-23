@@ -919,6 +919,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      replace_match_lineup: {
+        Args: {
+          _coaches: Json
+          _match_id: string
+          _players: Json
+        }
+        Returns: undefined
+      }
       coach_player_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
       group_coaches: {
         Args: { _age_group_id: string }

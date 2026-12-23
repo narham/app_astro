@@ -33,7 +33,7 @@ export function slugify(text: string): string {
     .slice(0, 80);
 }
 
-export const ATTENDANCE_LABEL: Record<string, string> = {
+export const ATTENDANCE_LABEL: Record<"hadir" | "izin" | "sakit" | "alpa", string> = {
   hadir: "Hadir",
   izin: "Izin",
   sakit: "Sakit",

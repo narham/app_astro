@@ -7,6 +7,7 @@ import { canEnterWorkspace, type AppRole } from "@/lib/rules";
 
 type AuthValue = {
   loading: boolean;
+  accountError: boolean;
   session: Session | null;
   user: User | null;
   profile: Tables<"profiles"> | null;
@@ -15,6 +16,7 @@ type AuthValue = {
   isCoach: boolean;
   isParent: boolean;
   hasAccess: boolean;
+  retryAccount: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -57,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const profile = account.data?.profile ?? null;
     return {
       loading: !ready || (!!userId && account.isPending),
+      accountError: Boolean(userId && account.isError),
       session,
       user: session?.user ?? null,
       profile,
@@ -65,12 +68,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isCoach: roles.includes("pelatih"),
       isParent: roles.includes("orang_tua"),
       hasAccess: canEnterWorkspace(profile?.status ?? "pending", roles),
+      retryAccount: async () => {
+        await account.refetch();
+      },
       signOut: async () => {
         await supabase.auth.signOut();
         queryClient.clear();
       },
     };
-  }, [ready, userId, session, account.data, account.isPending, queryClient]);
+  }, [ready, userId, session, account.data, account.isPending, account.isError, account.refetch, queryClient]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

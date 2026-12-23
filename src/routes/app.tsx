@@ -9,8 +9,10 @@ import {
   Newspaper,
   Plus,
   Trophy,
+  UserRound,
   UserCog,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { PageHero, SiteLayout } from "@/components/site-layout";
@@ -37,15 +39,17 @@ import { suggestAgeGroup } from "@/lib/rules";
 import { acceptPpdb, createAccount, revokeRole, updateAccount } from "@/lib/admin.functions";
 import { signedUrl } from "@/lib/files";
 import { MatchModule } from "@/components/match-module";
+import { CoachModule } from "@/components/coach-module";
+import { ParentModule } from "@/components/parent-module";
+import { ParentAdminModule } from "@/components/parent-admin-module";
+import { FeeAdminModule } from "@/components/fee-admin-module";
+import { PaymentGatewayModule } from "@/components/payment-gateway-module";
+import { AssessmentModule } from "@/components/assessment-module";
+import { AdminContentModule } from "@/components/admin-content-module";
 import {
-  AdminContentModule,
-  PaymentGatewayModule,
   PlayerAdminModule,
   TrainingModule,
   AttendanceModule,
-  AssessmentModule,
-  FeeAdminModule,
-  ParentModule,
 } from "@/components/workspace-modules";
 
 type WorkspaceNavItem = { value: string; label: string; icon: LucideIcon };
@@ -56,6 +60,8 @@ const ADMIN_NAV: WorkspaceNavItem[] = [
   { value: "ppdb", label: "PPDB", icon: ClipboardCheck },
   { value: "akun", label: "Akun", icon: UserCog },
   { value: "pemain", label: "Pemain", icon: Users },
+  { value: "pelatih", label: "Pelatih", icon: UserRound },
+  { value: "orang_tua", label: "Orang Tua", icon: UsersRound },
   { value: "konten", label: "Konten", icon: Newspaper },
   { value: "jadwal", label: "Jadwal", icon: CalendarDays },
   { value: "absensi", label: "Absensi", icon: ClipboardCheck },
@@ -77,6 +83,8 @@ const WORKSPACE_DESCRIPTIONS: Record<string, string> = {
   ppdb: "Tinjau pendaftar baru, dokumen, dan status pembayaran.",
   akun: "Atur akses dan peran akun yang terdaftar.",
   pemain: "Kelola profil pemain dan kelompok umur.",
+  pelatih: "Atur penugasan pelatih dan kelompok latihan.",
+  orang_tua: "Kelola akun orang tua dan tautan ke pemain.",
   konten: "Perbarui informasi, berita, serta dokumentasi situs.",
   jadwal: "Atur agenda latihan untuk setiap kelompok umur.",
   absensi: "Catat dan tinjau kehadiran pemain.",
@@ -384,6 +392,29 @@ function AppWorkspace() {
       </SiteLayout>
     );
   if (!auth.session) return null;
+
+  if (auth.accountError) {
+    return (
+      <SiteLayout mobileNavigation={false}>
+        <PageHero title="Data akun gagal dimuat" />
+        <section className="mx-auto max-w-xl px-4 py-10">
+          <Card>
+            <CardContent className="space-y-4 p-6">
+              <p className="text-sm text-muted-foreground">
+                Informasi profil dan peran belum dapat dibaca. Coba muat ulang data akun.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => void auth.retryAccount()}>Coba lagi</Button>
+                <Button variant="outline" onClick={() => void auth.signOut()}>
+                  Keluar
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      </SiteLayout>
+    );
+  }
 
   if (!auth.hasAccess) {
     return (
@@ -1035,7 +1066,16 @@ function AppWorkspace() {
                   <AdminContentModule />
                 </TabsContent>
                 <TabsContent value="pemain" className="mt-6">
-                  <PlayerAdminModule />
+                  <PlayerAdminModule
+                    onOpenCoaches={() => setAdminTab("pelatih")}
+                    onOpenParents={() => setAdminTab("orang_tua")}
+                  />
+                </TabsContent>
+                <TabsContent value="pelatih" className="mt-6">
+                  <CoachModule />
+                </TabsContent>
+                <TabsContent value="orang_tua" className="mt-6">
+                  <ParentAdminModule />
                 </TabsContent>
                 <TabsContent value="jadwal" className="mt-6">
                   <TrainingModule admin />

@@ -1,30 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   CalendarDays,
-  CheckCircle2,
   ClipboardCheck,
-  CreditCard,
-  Newspaper,
   Pencil,
   Plus,
-  QrCode,
-  Settings2,
   Trash2,
-  Trophy,
-  Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadPrivate, uploadPublic, signedUrl, checkFile } from "@/lib/files";
-import { cleanupFeeProof } from "@/lib/files.functions";
-import {
-  ATTENDANCE_LABEL,
-  FEE_STATUS_LABEL,
-  rupiah,
-  slugify,
-  bulan,
-  jam,
-  tanggal,
-} from "@/lib/format";
+import { jam, tanggal } from "@/lib/format";
 import { attendanceSummary } from "@/lib/rules";
 import { isValidTrainingTimeRange } from "@/lib/training-utils";
 import { Button } from "@/components/ui/button";
@@ -33,682 +17,27 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Field } from "@/components/field";
-import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-
-type PaymentGatewayConfig = {
-  enabled: boolean;
-  provider: "manual" | "midtrans" | "xendit" | "doku" | "duitku";
-  environment: "sandbox" | "production";
-  merchant_id: string;
-  client_key: string;
-  qris_enabled: boolean;
-  qris_url: string;
-  va_enabled: boolean;
-  va_prefix: string;
-  va_banks: string[];
-  callback_url: string;
-  webhook_url: string;
-  updated_at: string;
-};
-
-const DEFAULT_PAYMENT_CONFIG: PaymentGatewayConfig = {
-  enabled: false,
-  provider: "manual",
-  environment: "sandbox",
-  merchant_id: "",
-  client_key: "",
-  qris_enabled: false,
-  qris_url: "",
-  va_enabled: false,
-  va_prefix: "",
-  va_banks: [],
-  callback_url: "",
-  webhook_url: "",
-  updated_at: "",
-};
-
 function messageError(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback;
+  if (error instanceof Error) return error.message;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
+  }
+  return fallback;
 }
 
-export function AdminContentModule() {
-  const [settings, setSettings] = useState({
-    tagline: "",
-    about: "",
-    vision: "",
-    mission: "",
-    address: "",
-    phone: "",
-    email: "",
-    bank_info: "",
-    registration_fee: 0,
-    monthly_fee: 0,
-    ppdb_open: true,
-  });
-  const [posts, setPosts] = useState<
-    Array<{
-      id: string;
-      title: string;
-      slug: string;
-      excerpt: string;
-      content: string;
-      published: boolean;
-      published_at: string | null;
-      cover_url: string | null;
-    }>
-  >([]);
-  const [albums, setAlbums] = useState<
-    Array<{ id: string; title: string; description: string; event_date: string; cover_url: string | null }>
-  >([]);
-  const [photos, setPhotos] = useState<
-    Array<{ id: string; album_id: string; url: string; path: string | null; caption: string }>
-  >([]);
-  const [editingPost, setEditingPost] = useState<(typeof posts)[number] | null>(null);
-  const [editingAlbum, setEditingAlbum] = useState<(typeof albums)[number] | null>(null);
-  const [busy, setBusy] = useState("");
-  const [selectedAlbumId, setSelectedAlbumId] = useState("");
-  const [notice, setNotice] = useState("");
-
-  async function load() {
-    const [settingsResult, postsResult, albumsResult, photosResult] = await Promise.all([
-      supabase
-        .from("site_settings")
-        .select(
-          "tagline,about,vision,mission,address,phone,email,bank_info,registration_fee,monthly_fee,ppdb_open",
-        )
-        .eq("id", true)
-        .maybeSingle(),
-      supabase
-        .from("posts")
-        .select("id,title,slug,excerpt,content,published,published_at,cover_url")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("gallery_albums")
-        .select("id,title,description,event_date,cover_url")
-        .order("event_date", { ascending: false }),
-      supabase
-        .from("gallery_photos")
-        .select("id,album_id,url,path,caption")
-        .order("created_at", { ascending: false }),
-    ]);
-    if (settingsResult.data) setSettings(settingsResult.data);
-    setPosts(postsResult.data ?? []);
-    setAlbums(albumsResult.data ?? []);
-    setPhotos(photosResult.data ?? []);
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function saveSettings(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy("settings");
-    setNotice("");
-    const data = new FormData(event.currentTarget);
-    const result = await supabase
-      .from("site_settings")
-      .update({
-        tagline: String(data.get("tagline") ?? ""),
-        about: String(data.get("about") ?? ""),
-        vision: String(data.get("vision") ?? ""),
-        mission: String(data.get("mission") ?? ""),
-        address: String(data.get("address") ?? ""),
-        phone: String(data.get("phone") ?? ""),
-        email: String(data.get("email") ?? ""),
-        bank_info: String(data.get("bank_info") ?? ""),
-        registration_fee: Number(data.get("registration_fee") ?? 0),
-        monthly_fee: Number(data.get("monthly_fee") ?? 0),
-        ppdb_open: data.get("ppdb_open") === "on",
-      })
-      .eq("id", true);
-    setNotice(
-      result.error
-        ? messageError(result.error, "Pengaturan gagal disimpan")
-        : "Pengaturan situs tersimpan",
-    );
-    setBusy("");
-    if (!result.error) await load();
-  }
-
-  async function savePost(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    setBusy("post");
-    setNotice("");
-    const data = new FormData(form);
-    const title = String(data.get("title") ?? "").trim();
-    const coverFile = data.get("cover") as File | null;
-    const published = data.get("published") === "on";
-    let coverUrl = editingPost?.cover_url ?? null;
-    let uploadedPath: string | null = null;
-    try {
-      if (coverFile && coverFile.size > 0) {
-        const fileError = checkFile(coverFile, false);
-        if (fileError) throw new Error(fileError);
-        const uploaded = await uploadPublic("posts", coverFile);
-        coverUrl = uploaded.url;
-        uploadedPath = uploaded.path;
-      }
-      const values = {
-        title,
-        slug: slugify(title),
-        excerpt: String(data.get("excerpt") ?? ""),
-        content: String(data.get("content") ?? ""),
-        cover_url: coverUrl,
-        published,
-        published_at: published ? editingPost?.published_at ?? new Date().toISOString() : null,
-      };
-      const result = editingPost
-        ? await supabase.from("posts").update(values).eq("id", editingPost.id)
-        : await supabase.from("posts").insert(values);
-      if (result.error) throw result.error;
-      setNotice(published ? "Berita berhasil dipublikasikan" : "Draf berita berhasil disimpan");
-      setEditingPost(null);
-      form.reset();
-      await load();
-    } catch (error) {
-      if (uploadedPath) await supabase.storage.from("public-media").remove([uploadedPath]);
-      setNotice(messageError(error, "Berita gagal disimpan"));
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function deletePost(id: string) {
-    setBusy(id);
-    const { error } = await supabase.from("posts").delete().eq("id", id);
-    if (error) {
-      setNotice(messageError(error, "Berita gagal dihapus"));
-    } else {
-      setNotice("Berita berhasil dihapus");
-      const post = posts.find((item) => item.id === id);
-      const path = post?.cover_url?.startsWith("/api/public/media/")
-        ? post.cover_url.slice("/api/public/media/".length)
-        : null;
-      if (path) await supabase.storage.from("public-media").remove([path]);
-      await load();
-    }
-    setBusy("");
-  }
-
-  async function togglePostPublished(post: (typeof posts)[number]) {
-    setBusy(post.id);
-    const published = !post.published;
-    const { error } = await supabase
-      .from("posts")
-      .update({
-        published,
-        published_at: published ? post.published_at ?? new Date().toISOString() : null,
-      })
-      .eq("id", post.id);
-    setNotice(
-      error
-        ? messageError(error, "Status berita gagal diperbarui")
-        : published
-          ? "Berita berhasil dipublikasikan"
-          : "Berita dikembalikan menjadi draf",
-    );
-    setBusy("");
-    if (!error) await load();
-  }
-
-  async function saveAlbum(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    setBusy("album");
-    setNotice("");
-    const data = new FormData(form);
-    const coverFile = data.get("cover") as File | null;
-    let coverUrl = editingAlbum?.cover_url ?? null;
-    let uploadedPath: string | null = null;
-    try {
-      if (coverFile && coverFile.size > 0) {
-        const fileError = checkFile(coverFile, false);
-        if (fileError) throw new Error(fileError);
-        const uploaded = await uploadPublic("albums", coverFile);
-        coverUrl = uploaded.url;
-        uploadedPath = uploaded.path;
-      }
-      const values = {
-        title: String(data.get("title") ?? ""),
-        description: String(data.get("description") ?? ""),
-        event_date: String(data.get("event_date") ?? ""),
-        cover_url: coverUrl,
-      };
-      const result = editingAlbum
-        ? await supabase.from("gallery_albums").update(values).eq("id", editingAlbum.id)
-        : await supabase.from("gallery_albums").insert(values);
-      if (result.error) throw result.error;
-      setNotice(editingAlbum ? "Album berhasil diperbarui" : "Album dokumentasi berhasil dibuat");
-      setEditingAlbum(null);
-      form.reset();
-      await load();
-    } catch (error) {
-      if (uploadedPath) await supabase.storage.from("public-media").remove([uploadedPath]);
-      setNotice(messageError(error, "Album gagal disimpan"));
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function deleteAlbum(id: string) {
-    if (!window.confirm("Hapus album beserta semua fotonya?")) return;
-    setBusy(id);
-    const albumPhotos = photos.filter((photo) => photo.album_id === id);
-    const { error } = await supabase.from("gallery_albums").delete().eq("id", id);
-    if (error) {
-      setNotice(messageError(error, "Album gagal dihapus"));
-    } else {
-      const album = albums.find((item) => item.id === id);
-      const coverPath = album?.cover_url?.startsWith("/api/public/media/")
-        ? album.cover_url.slice("/api/public/media/".length)
-        : null;
-      const paths = [
-        ...albumPhotos.flatMap((photo) => photo.path ? [photo.path] : []),
-        ...(coverPath ? [coverPath] : []),
-      ];
-      if (paths.length) await supabase.storage.from("public-media").remove(paths);
-      setNotice("Album dan foto berhasil dihapus");
-      if (selectedAlbumId === id) setSelectedAlbumId("");
-      await load();
-    }
-    setBusy("");
-  }
-
-  async function deletePhoto(photo: (typeof photos)[number]) {
-    if (!window.confirm("Hapus foto ini dari album?")) return;
-    const { error } = await supabase.from("gallery_photos").delete().eq("id", photo.id);
-    if (error) {
-      setNotice(messageError(error, "Foto gagal dihapus"));
-      return;
-    }
-    if (photo.path) {
-      const { error: storageError } = await supabase.storage.from("public-media").remove([photo.path]);
-      if (storageError) setNotice("Foto dihapus dari album, tetapi berkas media gagal dibersihkan.");
-      else setNotice("Foto berhasil dihapus");
-    } else {
-      setNotice("Foto berhasil dihapus");
-    }
-    await load();
-  }
-
-  async function savePhotos(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    if (!selectedAlbumId) {
-      setNotice("Pilih album dokumentasi terlebih dahulu.");
-      return;
-    }
-    setBusy("photos");
-    setNotice("");
-    const files = (new FormData(event.currentTarget).getAll("photos") as File[]).filter(
-      (file) => file.size > 0,
-    );
-    if (files.length === 0) {
-      setNotice("Pilih minimal satu foto.");
-      setBusy("");
-      return;
-    }
-    let pendingPath: string | null = null;
-    try {
-      for (const file of files) {
-        const fileError = checkFile(file, false);
-        if (fileError) throw new Error(fileError);
-        const uploaded = await uploadPublic(`gallery/${selectedAlbumId}`, file);
-        pendingPath = uploaded.path;
-        const { error } = await supabase
-          .from("gallery_photos")
-          .insert({ album_id: selectedAlbumId, url: uploaded.url, path: uploaded.path, caption: "" });
-        if (error) throw error;
-        pendingPath = null;
-      }
-      setNotice(`${files.length} foto berhasil ditambahkan ke album.`);
-      form.reset();
-      await load();
-    } catch (error) {
-      if (pendingPath) {
-        await supabase.from("gallery_photos").delete().eq("path", pendingPath);
-        await supabase.storage.from("public-media").remove([pendingPath]);
-      }
-      setNotice(messageError(error, "Foto gagal diunggah atau disimpan"));
-    } finally {
-      setBusy("");
-    }
-  }
-
-  return (
-    <div className="grid gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Newspaper className="size-5 text-primary" />
-            Pengaturan situs
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={saveSettings} className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tagline" htmlFor="tagline">
-              <Input
-                id="tagline"
-                name="tagline"
-                value={settings.tagline}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, tagline: event.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Telepon" htmlFor="phone">
-              <Input
-                id="phone"
-                name="phone"
-                value={settings.phone}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, phone: event.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Email" htmlFor="email">
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                value={settings.email}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, email: event.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Alamat" htmlFor="address">
-              <Input
-                id="address"
-                name="address"
-                value={settings.address}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, address: event.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Tentang SSB" htmlFor="about">
-              <Textarea
-                id="about"
-                name="about"
-                value={settings.about}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, about: event.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Visi" htmlFor="vision">
-              <Textarea
-                id="vision"
-                name="vision"
-                value={settings.vision}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, vision: event.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Misi" htmlFor="mission">
-              <Textarea
-                id="mission"
-                name="mission"
-                value={settings.mission}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, mission: event.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Informasi rekening" htmlFor="bank_info">
-              <Textarea
-                id="bank_info"
-                name="bank_info"
-                value={settings.bank_info}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, bank_info: event.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Biaya PPDB" htmlFor="registration_fee">
-              <Input
-                id="registration_fee"
-                name="registration_fee"
-                type="number"
-                min="0"
-                value={settings.registration_fee}
-                onChange={(event) =>
-                  setSettings((current) => ({
-                    ...current,
-                    registration_fee: Number(event.target.value),
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Biaya SPP bulanan" htmlFor="monthly_fee">
-              <Input
-                id="monthly_fee"
-                name="monthly_fee"
-                type="number"
-                min="0"
-                value={settings.monthly_fee}
-                onChange={(event) =>
-                  setSettings((current) => ({
-                    ...current,
-                    monthly_fee: Number(event.target.value),
-                  }))
-                }
-              />
-            </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                name="ppdb_open"
-                checked={settings.ppdb_open}
-                onChange={(event) =>
-                  setSettings((current) => ({ ...current, ppdb_open: event.target.checked }))
-                }
-              />{" "}
-              Pendaftaran PPDB dibuka
-            </label>
-            <div className="sm:col-span-2">
-              <Button type="submit" disabled={busy === "settings"}>
-                {busy === "settings" ? "Menyimpan..." : "Simpan pengaturan"}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Berita</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-6 lg:grid-cols-[1fr_1fr]">
-          <form key={editingPost?.id ?? "new-post"} onSubmit={savePost} className="grid gap-3">
-            <Field label="Judul" htmlFor="post_title">
-              <Input id="post_title" name="title" defaultValue={editingPost?.title} required />
-            </Field>
-            <Field label="Ringkasan" htmlFor="post_excerpt">
-              <Textarea id="post_excerpt" name="excerpt" defaultValue={editingPost?.excerpt} required />
-            </Field>
-            <Field label="Isi berita" htmlFor="post_content">
-              <Textarea id="post_content" name="content" defaultValue={editingPost?.content} rows={8} required />
-            </Field>
-            <Field label="Sampul berita" htmlFor="post_cover">
-              <Input id="post_cover" name="cover" type="file" accept="image/*" />
-            </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="published" defaultChecked={editingPost?.published ?? true} /> Publikasikan
-            </label>
-            <Button type="submit" disabled={busy === "post"}>
-              {busy === "post" ? "Menyimpan..." : editingPost ? "Simpan perubahan" : "Tambah berita"}
-            </Button>
-            {editingPost ? (
-              <Button type="button" variant="outline" onClick={() => setEditingPost(null)}>
-                Batal ubah
-              </Button>
-            ) : null}
-          </form>
-          <div className="grid gap-3 content-start">
-            {posts.map((post) => (
-              <div
-                key={post.id}
-                className="flex items-start justify-between gap-3 rounded-md border p-4"
-              >
-                <div>
-                  <p className="font-semibold">{post.title}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {post.published ? "Dipublikasi" : "Draf"}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setEditingPost(post)}>
-                    Ubah
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy === post.id}
-                    onClick={() => void togglePostPublished(post)}
-                  >
-                    {post.published ? "Jadikan draft" : "Terbitkan"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy === post.id}
-                    onClick={() => {
-                      if (window.confirm(`Hapus berita “${post.title}”?`)) void deletePost(post.id);
-                    }}
-                  >
-                    Hapus
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Album dokumentasi</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form
-            key={editingAlbum?.id ?? "new-album"}
-            onSubmit={saveAlbum}
-            className="grid gap-3 sm:grid-cols-[1fr_1fr_180px_auto] sm:items-end"
-          >
-            <Field label="Judul album" htmlFor="album_title">
-              <Input id="album_title" name="title" defaultValue={editingAlbum?.title} required />
-            </Field>
-            <Field label="Deskripsi" htmlFor="album_description">
-              <Input id="album_description" name="description" defaultValue={editingAlbum?.description} />
-            </Field>
-            <Field label="Tanggal" htmlFor="album_date">
-              <Input id="album_date" name="event_date" type="date" defaultValue={editingAlbum?.event_date} required />
-            </Field>
-            <Field label="Sampul album" htmlFor="album_cover">
-              <Input id="album_cover" name="cover" type="file" accept="image/*" />
-            </Field>
-            <Button type="submit" disabled={busy === "album"}>
-              {busy === "album" ? "Menyimpan..." : editingAlbum ? "Simpan perubahan" : "Tambah"}
-            </Button>
-            {editingAlbum ? (
-              <Button type="button" variant="outline" onClick={() => setEditingAlbum(null)}>
-                Batal ubah
-              </Button>
-            ) : null}
-          </form>
-          <form
-            onSubmit={savePhotos}
-            className="mt-5 grid gap-3 rounded-md border p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
-          >
-            <Field label="Album tujuan" htmlFor="photo_album">
-              <select
-                id="photo_album"
-                value={selectedAlbumId}
-                onChange={(event) => setSelectedAlbumId(event.target.value)}
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="">Pilih album</option>
-                {albums.map((album) => (
-                  <option key={album.id} value={album.id}>
-                    {album.title}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Foto galeri" htmlFor="gallery_photos">
-              <Input id="gallery_photos" name="photos" type="file" accept="image/*" multiple />
-            </Field>
-            <Button type="submit" disabled={busy === "photos"}>
-              {busy === "photos" ? "Mengunggah..." : "Unggah foto"}
-            </Button>
-          </form>
-          <div className="mt-4 grid gap-2">
-            {albums.map((album) => (
-              <div key={album.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
-                <button type="button" className="text-left" onClick={() => setSelectedAlbumId(album.id)}>
-                  <strong>{album.title}</strong>
-                  <span className="ml-2 text-muted-foreground">{album.event_date}</span>
-                </button>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setEditingAlbum(album)}>Ubah</Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy === album.id}
-                    onClick={() => void deleteAlbum(album.id)}
-                  >
-                    Hapus
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-          {selectedAlbumId ? (
-            <div className="mt-5 border-t pt-4">
-              <h3 className="font-semibold">
-                Foto: {albums.find((album) => album.id === selectedAlbumId)?.title ?? "Album"}
-              </h3>
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {photos.filter((photo) => photo.album_id === selectedAlbumId).map((photo) => (
-                  <div key={photo.id} className="overflow-hidden rounded-sm border">
-                    <img src={photo.url} alt={photo.caption || "Foto dokumentasi"} className="aspect-[4/3] w-full object-cover" />
-                    <div className="p-2">
-                      <Button size="sm" variant="outline" onClick={() => void deletePhoto(photo)}>
-                        Hapus foto
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-                {photos.filter((photo) => photo.album_id === selectedAlbumId).length === 0 ? (
-                  <p className="col-span-full text-sm text-muted-foreground">Belum ada foto di album ini.</p>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-      {notice ? (
-        <p className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">{notice}</p>
-      ) : null}
-    </div>
-  );
-}
-
-export function PlayerAdminModule() {
+export function PlayerAdminModule({
+  onOpenCoaches,
+  onOpenParents,
+}: {
+  onOpenCoaches: () => void;
+  onOpenParents: () => void;
+}) {
   const [groups, setGroups] = useState<Array<{ id: string; name: string; description: string }>>(
     [],
   );
@@ -740,26 +69,12 @@ export function PlayerAdminModule() {
   const [playerStatusFilter, setPlayerStatusFilter] = useState("all");
   const [busyPlayerId, setBusyPlayerId] = useState("");
   const [playerPhotos, setPlayerPhotos] = useState<Record<string, string>>({});
-  const [coaches, setCoaches] = useState<Array<{ id: string; full_name: string; email: string }>>(
-    [],
-  );
   const [parents, setParents] = useState<
     Array<{ id: string; full_name: string; email: string; phone: string }>
   >([]);
   const [relations, setRelations] = useState<
     Array<{ id: string; parent_id: string; player_id: string }>
   >([]);
-  const [coachAssignments, setCoachAssignments] = useState<
-    Array<{ id: string; coach_id: string; age_group_id: string }>
-  >([]);
-  const [coachTrainingAssignments, setCoachTrainingAssignments] = useState<
-    Array<{ coach_id: string; training_group_id: string }>
-  >([]);
-  const [selectedCoachId, setSelectedCoachId] = useState("");
-  const [selectedCoachGroupId, setSelectedCoachGroupId] = useState("");
-  const [selectedCoachTrainingGroupId, setSelectedCoachTrainingGroupId] = useState("");
-  const [selectedParentId, setSelectedParentId] = useState("");
-  const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [notice, setNotice] = useState("");
 
   async function load() {
@@ -770,8 +85,6 @@ export function PlayerAdminModule() {
       profileResult,
       relationResult,
       roleResult,
-      coachGroupResult,
-      coachTrainingGroupResult,
     ] = await Promise.all([
       supabase.from("age_groups").select("id,name,description").order("sort_order"),
       supabase.from("training_groups").select("id,age_group_id,name,description").order("name"),
@@ -784,8 +97,6 @@ export function PlayerAdminModule() {
       supabase.from("profiles").select("id,full_name,email,phone").eq("status", "active"),
       supabase.from("parent_players").select("id,parent_id,player_id"),
       supabase.from("user_roles").select("user_id,role"),
-      supabase.from("coach_groups").select("id,coach_id,age_group_id"),
-      supabase.from("coach_training_groups").select("coach_id,training_group_id"),
     ]);
     const playerRows = playerResult.data ?? [];
     setGroups(groupResult.data ?? []);
@@ -801,18 +112,12 @@ export function PlayerAdminModule() {
     );
     setPlayerPhotos(Object.fromEntries(photoEntries));
     const roleRows = roleResult.data ?? [];
-    const coachIds = new Set(
-      roleRows.filter((row) => row.role === "pelatih").map((row) => row.user_id),
-    );
     const parentIds = new Set(
       roleRows.filter((row) => row.role === "orang_tua").map((row) => row.user_id),
     );
     const profiles = profileResult.data ?? [];
-    setCoaches(profiles.filter((profile) => coachIds.has(profile.id)));
     setParents(profiles.filter((profile) => parentIds.has(profile.id)));
     setRelations(relationResult.data ?? []);
-    setCoachAssignments(coachGroupResult.data ?? []);
-    setCoachTrainingAssignments(coachTrainingGroupResult.data ?? []);
   }
 
   useEffect(() => {
@@ -834,26 +139,6 @@ export function PlayerAdminModule() {
     );
     if (!result.error) {
       event.currentTarget.reset();
-      await load();
-    }
-  }
-
-  async function saveTrainingGroup(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const result = await supabase.from("training_groups").insert({
-      age_group_id: String(data.get("age_group_id") ?? ""),
-      name: String(data.get("name") ?? "").trim(),
-      description: String(data.get("description") ?? "").trim(),
-    });
-    setNotice(
-      result.error
-        ? messageError(result.error, "Kelompok latihan gagal ditambahkan")
-        : "Kelompok latihan ditambahkan",
-    );
-    if (!result.error) {
-      form.reset();
       await load();
     }
   }
@@ -1008,88 +293,6 @@ export function PlayerAdminModule() {
     } finally {
       setBusyPlayerId("");
     }
-  }
-
-  async function assignParent(parentId: string, playerId: string) {
-    if (!parentId || !playerId) return;
-    const result = await supabase
-      .from("parent_players")
-      .upsert(
-        { parent_id: parentId, player_id: playerId },
-        { onConflict: "parent_id,player_id", ignoreDuplicates: true },
-      );
-    setNotice(
-      result.error
-        ? messageError(result.error, "Tautan orang tua gagal")
-        : "Orang tua berhasil ditautkan ke pemain",
-    );
-    if (!result.error) await load();
-  }
-
-  async function removeRelation(id: string) {
-    const { error } = await supabase.from("parent_players").delete().eq("id", id);
-    if (error) {
-      setNotice(messageError(error, "Tautan orang tua gagal diputuskan"));
-      return;
-    }
-    setNotice("Tautan orang tua berhasil diputuskan");
-    await load();
-  }
-
-  async function assignCoach(coachId: string, ageGroupId: string) {
-    if (!coachId || !ageGroupId) return;
-    const result = await supabase
-      .from("coach_groups")
-      .upsert(
-        { coach_id: coachId, age_group_id: ageGroupId },
-        { onConflict: "coach_id,age_group_id", ignoreDuplicates: true },
-      );
-    setNotice(
-      result.error
-        ? messageError(result.error, "Penugasan pelatih gagal")
-        : "Pelatih ditugaskan ke kelompok umur",
-    );
-    if (!result.error) await load();
-  }
-
-  async function removeCoachAssignment(id: string) {
-    const { error } = await supabase.from("coach_groups").delete().eq("id", id);
-    if (error) {
-      setNotice(messageError(error, "Penugasan pelatih gagal dihapus"));
-      return;
-    }
-    setNotice("Penugasan pelatih berhasil dihapus");
-    await load();
-  }
-
-  async function assignTrainingGroupCoach(coachId: string, trainingGroupId: string) {
-    if (!coachId || !trainingGroupId) return;
-    const result = await supabase
-      .from("coach_training_groups")
-      .upsert(
-        { coach_id: coachId, training_group_id: trainingGroupId },
-        { onConflict: "coach_id,training_group_id", ignoreDuplicates: true },
-      );
-    setNotice(
-      result.error
-        ? messageError(result.error, "Penugasan pelatih kelompok latihan gagal")
-        : "Pelatih ditugaskan ke kelompok latihan",
-    );
-    if (!result.error) await load();
-  }
-
-  async function removeTrainingGroupCoach(coachId: string, trainingGroupId: string) {
-    const { error } = await supabase
-      .from("coach_training_groups")
-      .delete()
-      .eq("coach_id", coachId)
-      .eq("training_group_id", trainingGroupId);
-    if (error) {
-      setNotice(messageError(error, "Penugasan pelatih kelompok latihan gagal dihapus"));
-      return;
-    }
-    setNotice("Penugasan pelatih kelompok latihan dihapus");
-    await load();
   }
 
   const parentById = new Map(parents.map((parent) => [parent.id, parent]));
@@ -1257,66 +460,13 @@ export function PlayerAdminModule() {
         <CardHeader>
           <CardTitle>Kelompok latihan</CardTitle>
         </CardHeader>
-        <CardContent>
-          <form
-            onSubmit={saveTrainingGroup}
-            className="grid gap-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_minmax(12rem,1fr)_auto] sm:items-end"
-          >
-            <Field label="Kategori umur" htmlFor="training_group_age">
-              <select
-                id="training_group_age"
-                name="age_group_id"
-                required
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="">Pilih kategori umur</option>
-                {groups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Nama kelompok" htmlFor="training_group_name">
-              <Input id="training_group_name" name="name" placeholder="Grup A" required />
-            </Field>
-            <Field label="Keterangan" htmlFor="training_group_description">
-              <Input id="training_group_description" name="description" />
-            </Field>
-            <Button type="submit" disabled={groups.length === 0}>
-              Tambah kelompok
-            </Button>
-          </form>
-          <div className="mt-5 grid gap-4">
-            {groups.map((group) => {
-              const children = trainingGroups.filter(
-                (trainingGroup) => trainingGroup.age_group_id === group.id,
-              );
-              return (
-                <section key={group.id} className="border-t pt-4 first:border-0 first:pt-0">
-                  <h3 className="font-semibold">{group.name}</h3>
-                  {children.length ? (
-                    <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {children.map((trainingGroup) => (
-                        <li key={trainingGroup.id} className="rounded-md border p-3 text-sm">
-                          <strong>{trainingGroup.name}</strong>
-                          {trainingGroup.description ? (
-                            <p className="mt-1 text-muted-foreground">
-                              {trainingGroup.description}
-                            </p>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Belum ada kelompok latihan.
-                    </p>
-                  )}
-                </section>
-              );
-            })}
-          </div>
+        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground">
+            {trainingGroups.length} kelompok latihan dikelola di modul Pelatih.
+          </p>
+          <Button type="button" variant="outline" onClick={onOpenCoaches}>
+            Buka modul Pelatih
+          </Button>
         </CardContent>
       </Card>
 
@@ -1543,223 +693,15 @@ export function PlayerAdminModule() {
         </DialogContent>
       </Dialog>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Penugasan pelatih kategori umur</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <select
-              id="coach"
-              value={selectedCoachId}
-              onChange={(event) => setSelectedCoachId(event.target.value)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">Pilih pelatih</option>
-              {coaches.map((coach) => (
-                <option key={coach.id} value={coach.id}>
-                  {coach.full_name || coach.email}
-                </option>
-              ))}
-            </select>
-            <select
-              id="coach_group"
-              value={selectedCoachGroupId}
-              onChange={(event) => setSelectedCoachGroupId(event.target.value)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">Pilih kelompok umur</option>
-              {groups.map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name}
-                </option>
-              ))}
-            </select>
-            <Button
-              type="button"
-              disabled={!selectedCoachId || !selectedCoachGroupId}
-              onClick={() => void assignCoach(selectedCoachId, selectedCoachGroupId)}
-            >
-              Tugaskan
-            </Button>
-          </div>
-          <div className="mt-4 grid gap-2">
-            {coachAssignments.map((assignment) => (
-              <div
-                key={assignment.id}
-                className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
-              >
-                <span>
-                  {coaches.find((coach) => coach.id === assignment.coach_id)?.full_name ?? "Pelatih"}
-                  {" - "}
-                  {groups.find((group) => group.id === assignment.age_group_id)?.name ?? "Kelompok umur"}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void removeCoachAssignment(assignment.id)}
-                >
-                  Hapus penugasan
-                </Button>
-              </div>
-            ))}
-            {coachAssignments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Belum ada penugasan pelatih.</p>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Penugasan pelatih kelompok latihan</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-            <select
-              aria-label="Pilih pelatih untuk kelompok latihan"
-              value={selectedCoachId}
-              onChange={(event) => setSelectedCoachId(event.target.value)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">Pilih pelatih</option>
-              {coaches.map((coach) => (
-                <option key={coach.id} value={coach.id}>
-                  {coach.full_name || coach.email}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Pilih kelompok latihan untuk pelatih"
-              value={selectedCoachTrainingGroupId}
-              onChange={(event) => setSelectedCoachTrainingGroupId(event.target.value)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">Pilih kelompok latihan</option>
-              {trainingGroups.map((trainingGroup) => (
-                <option key={trainingGroup.id} value={trainingGroup.id}>
-                  {`${groups.find((group) => group.id === trainingGroup.age_group_id)?.name ?? "Kategori"} · ${trainingGroup.name}`}
-                </option>
-              ))}
-            </select>
-            <Button
-              type="button"
-              disabled={!selectedCoachId || !selectedCoachTrainingGroupId}
-              onClick={() =>
-                void assignTrainingGroupCoach(selectedCoachId, selectedCoachTrainingGroupId)
-              }
-            >
-              Tugaskan
-            </Button>
-          </div>
-          <div className="mt-4 grid gap-2">
-            {coachTrainingAssignments.map((assignment) => {
-              const trainingGroup = trainingGroups.find(
-                (group) => group.id === assignment.training_group_id,
-              );
-              const coach = coaches.find((item) => item.id === assignment.coach_id);
-              return (
-                <div
-                  key={`${assignment.coach_id}-${assignment.training_group_id}`}
-                  className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
-                >
-                  <span>
-                    {coach?.full_name || coach?.email || "Pelatih"}
-                    {" - "}
-                    {groups.find((group) => group.id === trainingGroup?.age_group_id)?.name ??
-                      "Kategori"}
-                    {" · "}
-                    {trainingGroup?.name ?? "Kelompok latihan"}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      void removeTrainingGroupCoach(
-                        assignment.coach_id,
-                        assignment.training_group_id,
-                      )
-                    }
-                  >
-                    Hapus penugasan
-                  </Button>
-                </div>
-              );
-            })}
-            {coachTrainingAssignments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Belum ada penugasan pelatih kelompok latihan.
-              </p>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Tautan orang tua-pemain</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <select
-              id="parent"
-              value={selectedParentId}
-              onChange={(event) => setSelectedParentId(event.target.value)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">Pilih orang tua</option>
-              {parents.map((parent) => (
-                <option key={parent.id} value={parent.id}>
-                  {parent.full_name || parent.email}
-                </option>
-              ))}
-            </select>
-            <select
-              id="child"
-              value={selectedPlayerId}
-              onChange={(event) => setSelectedPlayerId(event.target.value)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">Pilih pemain</option>
-              {players.map((player) => (
-                <option key={player.id} value={player.id}>
-                  {player.full_name}
-                </option>
-              ))}
-            </select>
-            <Button
-              type="button"
-              disabled={!selectedParentId || !selectedPlayerId}
-              onClick={() => void assignParent(selectedParentId, selectedPlayerId)}
-            >
-              Tautkan
-            </Button>
-          </div>
-          <div className="mt-4 grid gap-2">
-            {relations.map((relation) => (
-              <div
-                key={relation.id}
-                className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
-              >
-                <span>
-                  {parents.find((parent) => parent.id === relation.parent_id)?.full_name ??
-                    "Orang tua"}{" "}
-                  -{" "}
-                  {players.find((player) => player.id === relation.player_id)?.full_name ??
-                    "Pemain"}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void removeRelation(relation.id)}
-                >
-                  Putuskan
-                </Button>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <section className="flex flex-col gap-3 border-t py-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">
+          {relations.length} tautan orang tua-pemain dikelola di modul Orang Tua.
+        </p>
+        <Button type="button" variant="outline" onClick={onOpenParents}>
+          Buka modul Orang Tua
+        </Button>
+      </section>
       {notice ? (
         <p className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">{notice}</p>
       ) : null}
@@ -2277,9 +1219,16 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
   const [notice, setNotice] = useState("");
   const [loadError, setLoadError] = useState("");
   const [attendanceLoadError, setAttendanceLoadError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadRetry, setLoadRetry] = useState(0);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [savingAttendance, setSavingAttendance] = useState(false);
+  const [attendanceReload, setAttendanceReload] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
+      setLoading(true);
       const [sessionResult, playerResult, groupResult, trainingGroupResult] = await Promise.all([
         supabase
           .from("training_sessions")
@@ -2295,21 +1244,41 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
       ]);
       const error =
         sessionResult.error ?? playerResult.error ?? groupResult.error ?? trainingGroupResult.error;
-      setLoadError(error ? messageError(error, "Data absensi gagal dimuat") : "");
+      if (cancelled) return;
+      if (error) {
+        setLoadError(messageError(error, "Data absensi gagal dimuat"));
+        setLoading(false);
+        return;
+      }
+      setLoadError("");
       setSessions(sessionResult.data ?? []);
       setPlayers(playerResult.data ?? []);
       setGroups(groupResult.data ?? []);
       setTrainingGroups(trainingGroupResult.data ?? []);
+      setLoading(false);
     })();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadRetry]);
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId) {
+      setStatuses({});
+      setAttendanceLoadError("");
+      setAttendanceLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setAttendanceLoading(true);
+    setAttendanceLoadError("");
+    setStatuses({});
     void supabase
       .from("attendance")
       .select("player_id,status,note")
       .eq("session_id", sessionId)
       .then((result) => {
+        if (cancelled) return;
         setAttendanceLoadError(
           result.error ? messageError(result.error, "Riwayat absensi gagal dimuat") : "",
         );
@@ -2328,8 +1297,17 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
           }
         }
         setStatuses(restored);
+        setAttendanceLoading(false);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setAttendanceLoadError(messageError(error, "Riwayat absensi gagal dimuat"));
+        setAttendanceLoading(false);
       });
-  }, [sessionId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [attendanceReload, sessionId]);
 
   const selected = sessions.find((session) => session.id === sessionId);
   const visiblePlayers = selected
@@ -2341,19 +1319,27 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
     : [];
 
   async function saveAttendance() {
-    if (!sessionId) return;
+    if (!sessionId || loading || attendanceLoading || attendanceLoadError || savingAttendance) return;
     const rows = visiblePlayers.map((player) => ({
       session_id: sessionId,
       player_id: player.id,
       status: statuses[player.id]?.status ?? "hadir",
       note: statuses[player.id]?.note ?? "",
     }));
-    const result = await supabase
-      .from("attendance")
-      .upsert(rows, { onConflict: "session_id,player_id" });
-    setNotice(
-      result.error ? messageError(result.error, "Absensi gagal disimpan") : "Absensi tersimpan",
-    );
+    setSavingAttendance(true);
+    setNotice("");
+    try {
+      const result = await supabase
+        .from("attendance")
+        .upsert(rows, { onConflict: "session_id,player_id" });
+      setNotice(
+        result.error ? messageError(result.error, "Absensi gagal disimpan") : "Absensi tersimpan",
+      );
+    } catch (error) {
+      setNotice(messageError(error, "Absensi gagal disimpan"));
+    } finally {
+      setSavingAttendance(false);
+    }
   }
 
   function markAllPresent() {
@@ -2375,11 +1361,19 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {loadError ? <p className="mb-4 text-sm text-destructive">{loadError}</p> : null}
+        {loadError ? (
+          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
+            <p>{loadError}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => setLoadRetry((value) => value + 1)}>
+              Coba lagi
+            </Button>
+          </div>
+        ) : null}
         <Field label="Sesi latihan" htmlFor="attendance_session">
           <select
             id="attendance_session"
             value={sessionId}
+            disabled={loading || Boolean(loadError)}
             onChange={(event) => setSessionId(event.target.value)}
             className="h-10 rounded-md border border-input bg-background px-3 text-sm"
           >
@@ -2406,7 +1400,9 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
             })}
           </select>
         </Field>
-        {visiblePlayers.length === 0 ? (
+        {loading ? (
+          <p className="mt-4 text-sm text-muted-foreground">Memuat sesi dan pemain...</p>
+        ) : loadError ? null : visiblePlayers.length === 0 ? (
           <p className="mt-4 text-sm text-muted-foreground">Pilih sesi untuk menampilkan pemain.</p>
         ) : (
           <div className="mt-4 grid gap-2">
@@ -2418,6 +1414,7 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
                 <strong className="self-center text-sm">{player.full_name}</strong>
                 <select
                   value={statuses[player.id]?.status ?? "hadir"}
+                  disabled={attendanceLoading || Boolean(attendanceLoadError) || savingAttendance}
                   onChange={(event) =>
                     setStatuses((value) => ({
                       ...value,
@@ -2436,6 +1433,7 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
                 </select>
                 <Input
                   value={statuses[player.id]?.note ?? ""}
+                  disabled={attendanceLoading || Boolean(attendanceLoadError) || savingAttendance}
                   onChange={(event) =>
                     setStatuses((value) => ({
                       ...value,
@@ -2452,1156 +1450,25 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
           </div>
         )}
         {attendanceLoadError ? (
-          <p className="mt-3 text-sm text-destructive">{attendanceLoadError}</p>
+          <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
+            <p>{attendanceLoadError}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => setAttendanceReload((value) => value + 1)}>
+              Coba lagi
+            </Button>
+          </div>
         ) : null}
-        {visiblePlayers.length > 0 ? (
+        {visiblePlayers.length > 0 && !loading && !loadError ? (
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={markAllPresent}>
+            <Button type="button" variant="outline" disabled={attendanceLoading || Boolean(attendanceLoadError) || savingAttendance} onClick={markAllPresent}>
               Tandai semua hadir
             </Button>
-            <Button onClick={() => void saveAttendance()}>
-              {admin ? "Simpan absensi" : "Simpan absensi"}
+            <Button disabled={attendanceLoading || Boolean(attendanceLoadError) || savingAttendance} onClick={() => void saveAttendance()}>
+              {savingAttendance ? "Menyimpan..." : "Simpan absensi"}
             </Button>
           </div>
         ) : null}
         {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
       </CardContent>
     </Card>
-  );
-}
-
-export function AssessmentModule() {
-  const [players, setPlayers] = useState<Array<{ id: string; full_name: string }>>([]);
-  const [assessments, setAssessments] = useState<
-    Array<{
-      id: string;
-      player_id: string;
-      period: string;
-      teknik: number;
-      fisik: number;
-      taktik: number;
-      sikap: number;
-      note: string;
-    }>
-  >([]);
-  const [editingId, setEditingId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({
-    player_id: "",
-    period: "Semester 1 2026",
-    teknik: 70,
-    fisik: 70,
-    taktik: 70,
-    sikap: 70,
-    note: "",
-  });
-  const [notice, setNotice] = useState("");
-
-  async function loadAssessments() {
-    const result = await supabase
-      .from("assessments")
-      .select("id,player_id,period,teknik,fisik,taktik,sikap,note")
-      .order("created_at", { ascending: false });
-    if (result.error) {
-      setNotice(messageError(result.error, "Daftar rapor gagal dimuat"));
-      return;
-    }
-    setAssessments(result.data ?? []);
-  }
-
-  useEffect(() => {
-    void Promise.all([
-      supabase
-        .from("players")
-        .select("id,full_name")
-        .eq("status", "aktif")
-        .order("full_name")
-        .then((result) => setPlayers(result.data ?? [])),
-      loadAssessments(),
-    ]);
-  }, []);
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    const values = {
-      player_id: form.player_id,
-      period: form.period,
-      teknik: form.teknik,
-      fisik: form.fisik,
-      taktik: form.taktik,
-      sikap: form.sikap,
-      note: form.note,
-    };
-    const result = editingId
-      ? await supabase.from("assessments").update(values).eq("id", editingId)
-      : await supabase.from("assessments").insert(values);
-    setNotice(
-      result.error
-        ? messageError(result.error, "Rapor gagal disimpan")
-        : editingId
-          ? "Rapor berhasil diperbarui"
-          : "Rapor perkembangan tersimpan",
-    );
-    setBusy(false);
-    if (!result.error) {
-      setForm({ player_id: "", period: "Semester 1 2026", teknik: 70, fisik: 70, taktik: 70, sikap: 70, note: "" });
-      setEditingId("");
-      await loadAssessments();
-    }
-  }
-
-  async function removeAssessment(id: string) {
-    setBusy(true);
-    const { error } = await supabase.from("assessments").delete().eq("id", id);
-    setNotice(error ? messageError(error, "Rapor gagal dihapus") : "Rapor berhasil dihapus");
-    setBusy(false);
-    if (!error) await loadAssessments();
-  }
-
-  const assessmentColumns: DataTableColumn<(typeof assessments)[number]>[] = [
-    {
-      id: "player",
-      header: "Pemain",
-      cell: (assessment) => players.find((player) => player.id === assessment.player_id)?.full_name ?? "Pemain",
-      sortValue: (assessment) => players.find((player) => player.id === assessment.player_id)?.full_name ?? "",
-    },
-    { id: "period", header: "Periode", cell: (assessment) => assessment.period, sortValue: (assessment) => assessment.period },
-    {
-      id: "scores",
-      header: "Nilai",
-      cell: (assessment) => `Teknik ${assessment.teknik} · Fisik ${assessment.fisik} · Taktik ${assessment.taktik} · Sikap ${assessment.sikap}`,
-    },
-  ];
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Rapor perkembangan</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
-          <Field label="Pemain" htmlFor="assessment_player">
-            <select
-              id="assessment_player"
-              value={form.player_id}
-              onChange={(event) =>
-                setForm((value) => ({ ...value, player_id: event.target.value }))
-              }
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-              required
-            >
-              <option value="">Pilih pemain</option>
-              {players.map((player) => (
-                <option key={player.id} value={player.id}>
-                  {player.full_name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Periode" htmlFor="assessment_period">
-            <Input
-              id="assessment_period"
-              value={form.period}
-              onChange={(event) => setForm((value) => ({ ...value, period: event.target.value }))}
-              required
-            />
-          </Field>
-          {(["teknik", "fisik", "taktik", "sikap"] as const).map((key) => (
-            <Field
-              key={key}
-              label={`${key.charAt(0).toUpperCase()}${key.slice(1)} (0-100)`}
-              htmlFor={key}
-            >
-              <Input
-                id={key}
-                type="number"
-                min="0"
-                max="100"
-                value={form[key]}
-                onChange={(event) =>
-                  setForm((value) => ({ ...value, [key]: Number(event.target.value) }))
-                }
-              />
-            </Field>
-          ))}
-          <div className="sm:col-span-2">
-            <Field label="Catatan pelatih" htmlFor="assessment_note">
-              <Textarea
-                id="assessment_note"
-                value={form.note}
-                onChange={(event) => setForm((value) => ({ ...value, note: event.target.value }))}
-              />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Button type="submit" disabled={!form.player_id || busy}>
-              {busy ? "Menyimpan..." : editingId ? "Simpan perubahan" : "Simpan rapor"}
-            </Button>
-            {editingId ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setEditingId("");
-                  setForm({ player_id: "", period: "Semester 1 2026", teknik: 70, fisik: 70, taktik: 70, sikap: 70, note: "" });
-                }}
-              >
-                Batal ubah
-              </Button>
-            ) : null}
-          </div>
-        </form>
-        {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
-        <div className="mt-6">
-          <DataTable
-            rows={assessments}
-            rowKey={(assessment) => assessment.id}
-            columns={assessmentColumns}
-            rowSearchText={(assessment) => `${assessment.period} ${assessment.note} ${players.find((player) => player.id === assessment.player_id)?.full_name ?? ""}`}
-            searchPlaceholder="Cari pemain atau periode rapor"
-            primaryActions={(assessment) => [
-              {
-                label: "Ubah",
-                disabled: busy,
-                onSelect: () => {
-                  setEditingId(assessment.id);
-                  setForm({
-                    player_id: assessment.player_id,
-                    period: assessment.period,
-                    teknik: assessment.teknik,
-                    fisik: assessment.fisik,
-                    taktik: assessment.taktik,
-                    sikap: assessment.sikap,
-                    note: assessment.note,
-                  });
-                },
-              },
-            ]}
-            actions={(assessment) => [
-              {
-                label: "Hapus rapor",
-                destructive: true,
-                disabled: busy,
-                confirm: {
-                  title: "Hapus rapor?",
-                  description: "Data rapor ini akan dihapus permanen.",
-                  confirmLabel: "Hapus rapor",
-                },
-                onSelect: () => void removeAssessment(assessment.id),
-              },
-            ]}
-            mobileCard={(assessment) => (
-              <div className="space-y-1 text-sm">
-                <p className="font-semibold">{players.find((player) => player.id === assessment.player_id)?.full_name ?? "Pemain"}</p>
-                <p>{assessment.period}</p>
-                <p className="text-muted-foreground">Teknik {assessment.teknik} · Fisik {assessment.fisik} · Taktik {assessment.taktik} · Sikap {assessment.sikap}</p>
-                {assessment.note ? <p>{assessment.note}</p> : null}
-              </div>
-            )}
-            emptyTitle="Belum ada rapor"
-            emptyDescription="Rapor yang disimpan akan muncul di daftar ini."
-          />
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-export function PaymentGatewayModule() {
-  const [config, setConfig] = useState<PaymentGatewayConfig>(DEFAULT_PAYMENT_CONFIG);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [connectionStatus, setConnectionStatus] = useState<
-    "belum_diuji" | "siap" | "perlu_api_key"
-  >("belum_diuji");
-
-  useEffect(() => {
-    void (async () => {
-      setLoading(true);
-      const { data, error } = await supabase.storage
-        .from("private-files")
-        .download("payment-gateway/settings.json");
-      if (!error && data) {
-        try {
-          const saved = JSON.parse(await data.text()) as Partial<PaymentGatewayConfig>;
-          setConfig({ ...DEFAULT_PAYMENT_CONFIG, ...saved });
-        } catch {
-          setNotice("Konfigurasi gateway tidak dapat dibaca dan menggunakan nilai awal.");
-        }
-      }
-      setLoading(false);
-    })();
-  }, []);
-
-  function updateConfig<K extends keyof PaymentGatewayConfig>(
-    key: K,
-    value: PaymentGatewayConfig[K],
-  ) {
-    setConfig((current) => ({ ...current, [key]: value }));
-  }
-
-  function toggleBank(bank: string) {
-    setConfig((current) => ({
-      ...current,
-      va_banks: current.va_banks.includes(bank)
-        ? current.va_banks.filter((item) => item !== bank)
-        : [...current.va_banks, bank],
-    }));
-  }
-
-  async function saveConfig(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setNotice("");
-
-    if (config.enabled && config.provider === "manual") {
-      setNotice("Pilih penyedia gateway sebelum mengaktifkan pembayaran otomatis.");
-      setBusy(false);
-      return;
-    }
-    if (
-      config.enabled &&
-      config.provider !== "manual" &&
-      config.environment === "production" &&
-      (!config.merchant_id.trim() || !config.client_key.trim())
-    ) {
-      setNotice("Merchant ID dan Client Key wajib diisi sebelum mode produksi diaktifkan.");
-      setBusy(false);
-      return;
-    }
-
-    const next: PaymentGatewayConfig = {
-      ...config,
-      merchant_id: config.merchant_id.trim(),
-      client_key: config.client_key.trim(),
-      qris_url: config.qris_url.trim(),
-      va_prefix: config.va_prefix.trim(),
-      callback_url:
-        config.callback_url.trim() ||
-        (typeof window !== "undefined" ? `${window.location.origin}/api/public/payments/callback` : ""),
-      webhook_url:
-        config.webhook_url.trim() ||
-        (typeof window !== "undefined" ? `${window.location.origin}/api/public/payments/webhook` : ""),
-      updated_at: new Date().toISOString(),
-    };
-
-    const blob = new Blob([JSON.stringify(next, null, 2)], { type: "application/json" });
-    const { error } = await supabase.storage
-      .from("private-files")
-      .upload("payment-gateway/settings.json", blob, {
-        contentType: "application/json",
-        upsert: true,
-      });
-
-    if (error) {
-      setNotice(messageError(error, "Pengaturan gateway gagal disimpan"));
-    } else {
-      setConfig(next);
-      setConnectionStatus("belum_diuji");
-      setNotice(
-        "Pengaturan gateway tersimpan. Belum ada transaksi yang diproses sampai integrasi API dan webhook aktif.",
-      );
-    }
-    setBusy(false);
-  }
-
-  function checkConfiguration() {
-    if (!config.enabled) {
-      setConnectionStatus("belum_diuji");
-      setNotice("Gateway masih dinonaktifkan.");
-      return;
-    }
-    if (!config.merchant_id.trim() || !config.client_key.trim()) {
-      setConnectionStatus("perlu_api_key");
-      setNotice("Identitas merchant dan Client Key belum lengkap.");
-      return;
-    }
-    if (!config.qris_enabled && !config.va_enabled) {
-      setConnectionStatus("perlu_api_key");
-      setNotice("Aktifkan minimal satu metode: QRIS atau Virtual Account.");
-      return;
-    }
-    setConnectionStatus("siap");
-    setNotice(
-      "Konfigurasi dasar siap. Uji bayar dan webhook tetap membutuhkan koneksi penyedia serta rahasia server.",
-    );
-  }
-
-  if (loading) {
-    return (
-      <Card>
-        <CardContent className="p-6 text-sm text-muted-foreground">
-          Memuat pengaturan gateway...
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <div className="grid gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Settings2 className="size-5 text-primary" />
-            Payment Gateway
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={saveConfig} className="grid gap-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Status gateway" htmlFor="gateway_enabled">
-                <label className="flex h-10 items-center gap-3 rounded-md border px-3 text-sm">
-                  <input
-                    id="gateway_enabled"
-                    type="checkbox"
-                    checked={config.enabled}
-                    onChange={(event) => updateConfig("enabled", event.target.checked)}
-                  />
-                  Aktifkan pembayaran otomatis
-                </label>
-              </Field>
-              <Field label="Penyedia" htmlFor="provider">
-                <select
-                  id="provider"
-                  value={config.provider}
-                  onChange={(event) =>
-                    updateConfig("provider", event.target.value as PaymentGatewayConfig["provider"])
-                  }
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="manual">Manual / belum dipilih</option>
-                  <option value="midtrans">Midtrans</option>
-                  <option value="xendit">Xendit</option>
-                  <option value="doku">DOKU</option>
-                  <option value="duitku">Duitku</option>
-                </select>
-              </Field>
-              <Field label="Lingkungan" htmlFor="environment">
-                <select
-                  id="environment"
-                  value={config.environment}
-                  onChange={(event) =>
-                    updateConfig(
-                      "environment",
-                      event.target.value as PaymentGatewayConfig["environment"],
-                    )
-                  }
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="sandbox">Sandbox / uji coba</option>
-                  <option value="production">Produksi</option>
-                </select>
-              </Field>
-              <Field label="Merchant ID" htmlFor="merchant_id">
-                <Input
-                  id="merchant_id"
-                  value={config.merchant_id}
-                  onChange={(event) => updateConfig("merchant_id", event.target.value)}
-                  placeholder="ID merchant penyedia"
-                />
-              </Field>
-              <Field
-                label="Client Key publik"
-                htmlFor="client_key"
-                hint="Bukan Server Key. Rahasia tetap disimpan sebagai Lovable Secret."
-              >
-                <Input
-                  id="client_key"
-                  value={config.client_key}
-                  onChange={(event) => updateConfig("client_key", event.target.value)}
-                  placeholder="Client Key"
-                />
-              </Field>
-              <Field label="URL callback aplikasi" htmlFor="callback_url">
-                <Input
-                  id="callback_url"
-                  value={config.callback_url}
-                  onChange={(event) => updateConfig("callback_url", event.target.value)}
-                  placeholder="https://domain-ssb/api/public/payments/callback"
-                />
-              </Field>
-              <Field label="URL webhook penyedia" htmlFor="webhook_url">
-                <Input
-                  id="webhook_url"
-                  value={config.webhook_url}
-                  onChange={(event) => updateConfig("webhook_url", event.target.value)}
-                  placeholder="https://domain-ssb/api/public/payments/webhook"
-                />
-              </Field>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <Card className="border-primary/20 shadow-none">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <QrCode className="size-5 text-primary" /> QRIS
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-4">
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={config.qris_enabled}
-                      onChange={(event) => updateConfig("qris_enabled", event.target.checked)}
-                    />
-                    Aktifkan QRIS
-                  </label>
-                  <Field label="QRIS ID / URL statis" htmlFor="qris_url">
-                    <Input
-                      id="qris_url"
-                      value={config.qris_url}
-                      onChange={(event) => updateConfig("qris_url", event.target.value)}
-                      placeholder="String QRIS atau URL aset QRIS"
-                    />
-                  </Field>
-                </CardContent>
-              </Card>
-
-              <Card className="border-primary/20 shadow-none">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <CreditCard className="size-5 text-primary" /> Virtual Account
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-4">
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={config.va_enabled}
-                      onChange={(event) => updateConfig("va_enabled", event.target.checked)}
-                    />
-                    Aktifkan Virtual Account
-                  </label>
-                  <Field label="Prefiks nomor VA" htmlFor="va_prefix">
-                    <Input
-                      id="va_prefix"
-                      value={config.va_prefix}
-                      onChange={(event) => updateConfig("va_prefix", event.target.value)}
-                      placeholder="Opsional"
-                    />
-                  </Field>
-                  <div className="grid gap-2">
-                    <Label>Bank aktif</Label>
-                    <div className="grid grid-cols-2 gap-2 text-sm">
-                      {["BCA", "BNI", "BRI", "Mandiri", "Permata", "CIMB Niaga"].map((bank) => (
-                        <label
-                          key={bank}
-                          className="flex items-center gap-2 rounded-md border px-3 py-2"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={config.va_banks.includes(bank)}
-                            onChange={() => toggleBank(bank)}
-                          />
-                          {bank}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            <div className="rounded-md border border-border bg-muted p-4 text-sm text-foreground">
-              Rahasia penyedia seperti Server Key, API Secret, atau Webhook Secret tidak boleh
-              dimasukkan ke modul ini. Simpan sebagai rahasia server dan hubungkan melalui Server
-              Function atau route publik TanStack Start.
-            </div>
-
-            <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={busy}>
-                {busy ? "Menyimpan..." : "Simpan pengaturan"}
-              </Button>
-              <Button type="button" variant="outline" onClick={checkConfiguration}>
-                Periksa konfigurasi
-              </Button>
-            </div>
-          </form>
-
-          {notice ? (
-            <p className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
-              {notice}
-            </p>
-          ) : null}
-          {connectionStatus !== "belum_diuji" ? (
-            <p className="mt-3 text-xs text-muted-foreground">
-              Status:{" "}
-              {connectionStatus === "siap"
-                ? "Konfigurasi dasar siap"
-                : "Perlu melengkapi identitas/metode pembayaran"}
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-export function FeeAdminModule() {
-  const [players, setPlayers] = useState<Array<{ id: string; full_name: string }>>([]);
-  const [invoices, setInvoices] = useState<
-    Array<{
-      id: string;
-      player_id: string;
-      period: string;
-      amount: number;
-      status: string;
-      proof_path: string | null;
-    }>
-  >([]);
-  const [monthlyFee, setMonthlyFee] = useState(0);
-  const [notice, setNotice] = useState("");
-  const [invoiceStatusFilter, setInvoiceStatusFilter] = useState("all");
-
-  async function load() {
-    const [playerResult, invoiceResult, settingsResult] = await Promise.all([
-      supabase.from("players").select("id,full_name").eq("status", "aktif").order("full_name"),
-      supabase
-        .from("fee_invoices")
-        .select("id,player_id,period,amount,status,proof_path")
-        .order("period", { ascending: false }),
-      supabase.from("site_settings").select("monthly_fee").eq("id", true).maybeSingle(),
-    ]);
-    setPlayers(playerResult.data ?? []);
-    setInvoices(invoiceResult.data ?? []);
-    setMonthlyFee(settingsResult.data?.monthly_fee ?? 0);
-  }
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function createInvoices(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const period = String(new FormData(event.currentTarget).get("period") ?? "");
-    if (!period) return;
-    const result = await supabase.from("fee_invoices").upsert(
-      players.map((player) => ({
-        player_id: player.id,
-        period: `${period}-01`,
-        amount: monthlyFee,
-      })),
-      { onConflict: "player_id,period", ignoreDuplicates: true },
-    );
-    setNotice(
-      result.error
-        ? messageError(result.error, "Tagihan gagal dibuat")
-        : `Tagihan ${bulan(`${period}-01`)} dibuat`,
-    );
-    if (!result.error) await load();
-  }
-
-  async function verify(id: string, status: "lunas" | "belum_bayar") {
-    const result = await supabase
-      .from("fee_invoices")
-      .update({ status, paid_at: status === "lunas" ? new Date().toISOString() : null })
-      .eq("id", id);
-    setNotice(
-      result.error
-        ? messageError(result.error, "Status tagihan gagal diperbarui")
-        : "Status tagihan diperbarui",
-    );
-    await load();
-  }
-
-  async function openInvoiceProof(path: string | null) {
-    if (!path) return;
-    const url = await signedUrl(path);
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
-  }
-
-  const invoiceColumns: DataTableColumn<(typeof invoices)[number]>[] = [
-    {
-      id: "player",
-      header: "Pemain",
-      cell: (invoice) => players.find((player) => player.id === invoice.player_id)?.full_name ?? "Pemain",
-      sortValue: (invoice) => players.find((player) => player.id === invoice.player_id)?.full_name ?? "",
-    },
-    { id: "period", header: "Periode", cell: (invoice) => bulan(invoice.period), sortValue: (invoice) => invoice.period },
-    { id: "amount", header: "Nominal", cell: (invoice) => rupiah(invoice.amount), sortValue: (invoice) => invoice.amount },
-    {
-      id: "status",
-      header: "Status",
-      cell: (invoice) => FEE_STATUS_LABEL[invoice.status] ?? invoice.status,
-      sortValue: (invoice) => FEE_STATUS_LABEL[invoice.status] ?? invoice.status,
-    },
-    {
-      id: "proof_path",
-      header: "Bukti",
-      cell: (invoice) => invoice.proof_path ? (
-        <Button size="sm" variant="outline" onClick={() => void openInvoiceProof(invoice.proof_path)}>
-          Lihat bukti
-        </Button>
-      ) : "-",
-    },
-  ];
-
-  return (
-    <div className="grid gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CreditCard className="size-5 text-primary" />
-            Buat tagihan SPP
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={createInvoices} className="flex flex-wrap items-end gap-3">
-            <Field label="Bulan" htmlFor="fee_period">
-              <Input id="fee_period" name="period" type="month" required />
-            </Field>
-            <div>
-              <p className="text-xs text-muted-foreground">Nominal per pemain</p>
-              <p className="font-semibold">{rupiah(monthlyFee)}</p>
-            </div>
-            <Button type="submit">Buat untuk semua pemain aktif</Button>
-          </form>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Verifikasi pembayaran</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            rows={invoices}
-            rowKey={(invoice) => invoice.id}
-            columns={invoiceColumns}
-            rowSearchText={(invoice) => `${players.find((player) => player.id === invoice.player_id)?.full_name ?? ""} ${invoice.period} ${invoice.status}`}
-            searchPlaceholder="Cari pemain atau periode tagihan"
-            filters={[
-              {
-                id: "status",
-                label: "Status tagihan",
-                value: invoiceStatusFilter,
-                onChange: setInvoiceStatusFilter,
-                options: [
-                  { value: "all", label: "Semua status" },
-                  { value: "belum_bayar", label: "Belum bayar" },
-                  { value: "menunggu_verifikasi", label: "Menunggu verifikasi" },
-                  { value: "lunas", label: "Lunas" },
-                ],
-              },
-            ]}
-            primaryActions={(invoice) => [
-              {
-                label: "Tandai lunas",
-                disabled: invoice.status === "lunas",
-                onSelect: () => void verify(invoice.id, "lunas"),
-              },
-            ]}
-            actions={(invoice) => [
-              {
-                label: "Batalkan pembayaran",
-                disabled: invoice.status === "belum_bayar",
-                destructive: true,
-                confirm: {
-                  title: "Batalkan status pembayaran?",
-                  description: "Status tagihan akan dikembalikan menjadi belum bayar.",
-                  confirmLabel: "Batalkan pembayaran",
-                },
-                onSelect: () => void verify(invoice.id, "belum_bayar"),
-              },
-            ]}
-            mobileCard={(invoice) => (
-              <div className="space-y-1 text-sm">
-                <p className="font-semibold">{players.find((player) => player.id === invoice.player_id)?.full_name ?? "Pemain"}</p>
-                <p>{bulan(invoice.period)} · {rupiah(invoice.amount)}</p>
-                <p className="text-muted-foreground">{FEE_STATUS_LABEL[invoice.status] ?? invoice.status}</p>
-              </div>
-            )}
-            emptyTitle="Belum ada tagihan"
-            emptyDescription="Tagihan yang dibuat akan muncul di tabel ini."
-          />
-          {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-export function ParentModule({ parentId }: { parentId: string }) {
-  const [bankInfo, setBankInfo] = useState("");
-  const [data, setData] = useState<{
-    children: Array<{ id: string; full_name: string; age_group_id: string | null }>;
-    groups: Array<{ id: string; name: string }>;
-    sessions: Array<{
-      id: string;
-      session_date: string;
-      start_time: string;
-      end_time: string;
-      location: string;
-      topic: string;
-    }>;
-    matches: Array<{
-      id: string;
-      age_group_id: string;
-      match_date: string;
-      kickoff_time: string;
-      type: string;
-      competition: string;
-      opponent: string;
-      venue: string;
-    }>;
-    matchLineups: Array<{
-      id: string;
-      match_id: string;
-      player_id: string;
-      role: string;
-      position: string;
-      is_captain: boolean;
-    }>;
-    attendance: Array<{ id: string; player_id: string; status: string }>;
-    assessments: Array<{
-      id: string;
-      player_id: string;
-      period: string;
-      teknik: number;
-      fisik: number;
-      taktik: number;
-      sikap: number;
-      note: string;
-    }>;
-    invoices: Array<{
-      id: string;
-      player_id: string;
-      period: string;
-      amount: number;
-      status: string;
-    }>;
-  }>({
-    children: [],
-    groups: [],
-    sessions: [],
-    matches: [],
-    matchLineups: [],
-    attendance: [],
-    assessments: [],
-    invoices: [],
-  });
-  const [notice, setNotice] = useState("");
-
-  const load = useCallback(async () => {
-    const [relation, settings] = await Promise.all([
-      supabase.from("parent_players").select("player_id").eq("parent_id", parentId),
-      supabase.from("site_settings").select("bank_info").eq("id", true).maybeSingle(),
-    ]);
-    setBankInfo(settings.data?.bank_info ?? "");
-    if (relation.error) setNotice(messageError(relation.error, "Data anak gagal dimuat"));
-    const ids = (relation.data ?? []).map((row) => row.player_id);
-    if (ids.length === 0) {
-      setData({
-        children: [],
-        groups: [],
-        sessions: [],
-        matches: [],
-        matchLineups: [],
-        attendance: [],
-        assessments: [],
-        invoices: [],
-      });
-      return;
-    }
-    const children = await supabase
-      .from("players")
-      .select("id,full_name,age_group_id")
-      .in("id", ids);
-    const childRows = children.data ?? [];
-    const groupIds = [
-      ...new Set(childRows.map((row) => row.age_group_id).filter(Boolean)),
-    ] as string[];
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const [attendance, assessments, invoices, groups, sessions, matches, matchLineups] =
-      await Promise.all([
-        supabase.from("attendance").select("id,player_id,status").in("player_id", ids),
-        supabase
-          .from("assessments")
-          .select("id,player_id,period,teknik,fisik,taktik,sikap,note")
-          .in("player_id", ids)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("fee_invoices")
-          .select("id,player_id,period,amount,status")
-          .in("player_id", ids)
-          .order("period", { ascending: false }),
-        groupIds.length
-          ? supabase.from("age_groups").select("id,name").in("id", groupIds)
-          : Promise.resolve({ data: [], error: null }),
-        groupIds.length
-          ? supabase
-              .from("training_sessions")
-              .select("id,session_date,start_time,end_time,location,topic,age_group_id")
-              .in("age_group_id", groupIds)
-              .order("session_date", { ascending: false })
-          : Promise.resolve({ data: [], error: null }),
-        groupIds.length
-          ? supabase
-              .from("matches")
-              .select("id,age_group_id,match_date,kickoff_time,type,competition,opponent,venue")
-              .in("age_group_id", groupIds)
-              .eq("status", "dijadwalkan")
-              .gte("match_date", today)
-              .order("match_date")
-              .order("kickoff_time")
-              .limit(8)
-          : Promise.resolve({ data: [], error: null }),
-        supabase
-          .from("match_lineups")
-          .select("id,match_id,player_id,role,position,is_captain")
-          .in("player_id", ids),
-      ]);
-    setData({
-      children: childRows,
-      groups: groups.data ?? [],
-      sessions: sessions.data ?? [],
-      matches: matches.data ?? [],
-      matchLineups: matchLineups.data ?? [],
-      attendance: attendance.data ?? [],
-      assessments: assessments.data ?? [],
-      invoices: invoices.data ?? [],
-    });
-  }, [parentId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function uploadProof(invoiceId: string, file: File) {
-    const fileError = checkFile(file, true);
-    if (fileError) {
-      setNotice(fileError);
-      return;
-    }
-    let path: string | null = null;
-    try {
-      path = await uploadPrivate(`fees/${invoiceId}`, "bukti", file);
-      const { data, error } = await supabase.rpc("submit_fee_proof", {
-        _invoice_id: invoiceId,
-        _path: path,
-      });
-      if (error || data !== true) {
-        await cleanupFeeProof({ data: { invoiceId, path } });
-        setNotice("Bukti pembayaran gagal dikirim");
-      } else {
-        setNotice("Bukti pembayaran dikirim untuk diverifikasi");
-      }
-      await load();
-    } catch (error) {
-      if (path) await cleanupFeeProof({ data: { invoiceId, path } });
-      setNotice(messageError(error, "Bukti pembayaran gagal dikirim"));
-    }
-  }
-
-  return (
-    <div className="grid gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="size-5 text-primary" />
-            Anak saya
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {data.children.length ? (
-            <div className="flex flex-wrap gap-2">
-              {data.children.map((child) => (
-                <span key={child.id} className="rounded-md border px-3 py-2 text-sm">
-                  {child.full_name}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Belum ada pemain yang tertaut ke akun ini. Hubungi admin untuk menautkan data anak.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Trophy className="size-5 text-primary" />
-            Pertandingan anak berikutnya
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {data.matches.length ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {data.matches.map((match) => {
-                const matchLineups = data.matchLineups.filter(
-                  (lineup) => lineup.match_id === match.id,
-                );
-                return (
-                  <div key={match.id} className="rounded-md border p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold">SSB Astro M.E · {match.opponent}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {tanggal(match.match_date, "d MMM yyyy")} ·{" "}
-                          {match.kickoff_time.slice(0, 5)} ·{" "}
-                          {match.venue || "Tempat belum ditentukan"}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {data.groups.find((group) => group.id === match.age_group_id)?.name ??
-                            "Kelompok umur"}{" "}
-                          · {match.type === "resmi" ? "Resmi" : "Uji coba"}
-                        </p>
-                      </div>
-                    </div>
-                    {matchLineups.length ? (
-                      <div className="mt-3 border-t pt-3">
-                        <p className="text-xs font-semibold uppercase text-primary">
-                          Anak masuk susunan
-                        </p>
-                        <div className="mt-2 grid gap-2">
-                          {matchLineups.map((lineup) => (
-                            <p key={lineup.id} className="text-sm">
-                              <strong>
-                                {
-                                  data.children.find((child) => child.id === lineup.player_id)
-                                    ?.full_name
-                                }
-                              </strong>
-                              <span className="text-muted-foreground">
-                                {` · ${lineup.role === "inti" ? "Pemain inti" : "Cadangan"}${lineup.position ? ` · ${lineup.position}` : ""}${lineup.is_captain ? " · Kapten" : ""}`}
-                              </span>
-                            </p>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="mt-3 border-t pt-3 text-sm text-muted-foreground">
-                        Belum masuk susunan tim.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Belum ada pertandingan mendatang untuk kelompok anak.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CalendarDays className="size-5 text-primary" />
-            Jadwal latihan
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-2">
-            {data.sessions.map((session) => (
-              <div key={session.id} className="rounded-md border p-3">
-                <strong>{session.session_date}</strong>
-                <p className="text-sm text-muted-foreground">
-                  {session.start_time.slice(0, 5)}-{session.end_time.slice(0, 5)} ·{" "}
-                  {session.location} · {session.topic}
-                </p>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ClipboardCheck className="size-5 text-primary" />
-            Absensi & rapor
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <p className="mb-2 font-semibold">Absensi</p>
-              {data.children.map((child) => {
-                const summary = attendanceSummary(
-                  data.attendance
-                    .filter((row) => row.player_id === child.id)
-                    .map((row) => row.status),
-                );
-                return (
-                  <div key={child.id} className="mb-3 text-sm">
-                    <p className="font-medium">{child.full_name} · Kehadiran {summary.persenHadir}%</p>
-                    <p className="text-muted-foreground">
-                      {ATTENDANCE_LABEL.hadir} {summary.hadir}/{summary.total} · {ATTENDANCE_LABEL.izin} {summary.izin} · {ATTENDANCE_LABEL.sakit} {summary.sakit} · {ATTENDANCE_LABEL.alpa} {summary.alpa}
-                    </p>
-                  </div>
-                );
-              })}
-              {data.children.length > 0 && data.attendance.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Belum ada data absensi.</p>
-              ) : null}
-            </div>
-            <div>
-              <p className="mb-2 font-semibold">Rapor</p>
-              {data.assessments.map((row) => (
-                <div key={row.id} className="mb-2 rounded-md border p-3 text-sm">
-                  <strong>{row.period}</strong>
-                  <p>
-                    Teknik {row.teknik} · Fisik {row.fisik} · Taktik {row.taktik} · Sikap{" "}
-                    {row.sikap}
-                  </p>
-                  {row.note ? <p className="mt-1 text-muted-foreground">{row.note}</p> : null}
-                </div>
-              ))}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CreditCard className="size-5 text-primary" />
-            Tagihan SPP
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {bankInfo ? (
-            <p className="mb-4 rounded-md bg-muted p-4 text-sm whitespace-pre-line">{bankInfo}</p>
-          ) : null}
-          <div className="grid gap-3">
-            {data.invoices.map((invoice) => (
-              <div
-                key={invoice.id}
-                className="grid gap-3 rounded-md border p-4 sm:grid-cols-[1fr_1fr] sm:items-end"
-              >
-                <div>
-                  <strong>
-                    {data.children.find((child) => child.id === invoice.player_id)?.full_name}
-                  </strong>
-                  <p className="text-sm text-muted-foreground">
-                    {bulan(invoice.period)} · {rupiah(invoice.amount)} · {FEE_STATUS_LABEL[invoice.status] ?? invoice.status}
-                  </p>
-                </div>
-                {invoice.status !== "lunas" ? (
-                  <label className="grid gap-2 text-sm">
-                    Unggah bukti
-                    <Input
-                      type="file"
-                      accept="image/*,.pdf"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) void uploadProof(invoice.id, file);
-                      }}
-                    />
-                  </label>
-                ) : (
-                  <p className="flex items-center gap-1 text-sm text-primary">
-                    <CheckCircle2 className="size-4" />
-                    Lunas
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-          {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
-        </CardContent>
-      </Card>
-    </div>
   );
 }

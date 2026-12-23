@@ -70,7 +70,7 @@ function Index() {
               </Button>
             </div>
           </div>
-          <div className="order-1 mx-auto grid aspect-square w-full max-w-[17rem] place-items-center border border-gold/25 bg-background/30 p-8 sm:max-w-[20rem] md:order-2 md:max-w-[24rem] md:p-10">
+          <div className="order-1 mx-auto grid aspect-square w-full max-w-[10rem] place-items-center border border-gold/25 bg-background/30 p-5 sm:max-w-[20rem] sm:p-8 md:order-2 md:max-w-[24rem] md:p-10">
             <img
               src={logoUrl}
               alt="Logo SSB Astro M.E Makassar"

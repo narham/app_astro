@@ -64,6 +64,13 @@
       "when": 1798131600001,
       "tag": "0008_players_training_group_index",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798131600002,
+      "tag": "0009_save_match_lineup_transaction",
+      "breakpoints": true
     }
   ]
 }

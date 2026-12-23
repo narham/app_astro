@@ -21,7 +21,6 @@ import { signedUrl } from "@/lib/files";
 
 type MatchRow = Tables<"matches">;
 type MatchLineupRow = Tables<"match_lineups">;
-type MatchCoachRow = Tables<"match_coaches">;
 type MatchView = MatchRow & { age_group_name: string };
 type PlayerDraft = {
   selected: boolean;
@@ -68,7 +67,6 @@ export function MatchModule() {
   const [existingLineups, setExistingLineups] = useState<MatchLineupRow[]>([]);
   const [playerDraft, setPlayerDraft] = useState<Record<string, PlayerDraft>>({});
   const [coaches, setCoaches] = useState<Array<{ coach_id: string; full_name: string }>>([]);
-  const [existingCoachIds, setExistingCoachIds] = useState<string[]>([]);
   const [coachDraft, setCoachDraft] = useState<Record<string, CoachDraft>>({});
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
@@ -251,7 +249,6 @@ export function MatchModule() {
       ),
     );
     setCoaches(coachResult.data ?? []);
-    setExistingCoachIds(coachRows.map((coach) => coach.coach_id));
     setCoachDraft(
       Object.fromEntries(
         (coachResult.data ?? []).map((coach) => {
@@ -303,63 +300,30 @@ export function MatchModule() {
         goals: draft.goals,
         assists: draft.assists,
       }));
-    const retainedPlayerIds = new Set(selectedLineups.map((lineup) => lineup.player_id));
-    for (const row of existingLineups) {
-      if (!retainedPlayerIds.has(row.player_id)) {
-        const { error } = await supabase.from("match_lineups").delete().eq("id", row.id);
-        if (error) {
-          setNotice(errorMessage(error, "Pemain gagal dikeluarkan dari susunan."));
-          setBusy("");
-          return;
-        }
-      }
-    }
-    if (selectedLineups.length) {
-      const { error } = await supabase
-        .from("match_lineups")
-        .upsert(selectedLineups, { onConflict: "match_id,player_id" });
-      if (error) {
-        setNotice(errorMessage(error, "Susunan pemain gagal disimpan."));
-        setBusy("");
-        return;
-      }
-    }
     const selectedCoaches = Object.entries(coachDraft)
       .filter(([, draft]) => draft.selected)
       .map(([coachId, draft]) => ({
-        match_id: lineupMatch.id,
         coach_id: coachId,
         role: draft.role,
       }));
-    const retainedCoachIds = new Set(selectedCoaches.map((coach) => coach.coach_id));
-    for (const coachId of existingCoachIds) {
-      if (!retainedCoachIds.has(coachId)) {
-        const { error } = await supabase
-          .from("match_coaches")
-          .delete()
-          .eq("match_id", lineupMatch.id)
-          .eq("coach_id", coachId);
-        if (error) {
-          setNotice(errorMessage(error, "Pelatih gagal dikeluarkan dari susunan."));
-          setBusy("");
-          return;
-        }
-      }
+    const playersPayload = selectedLineups.map(({ match_id: _matchId, ...lineup }) => lineup);
+    try {
+      const { error } = await supabase.rpc("replace_match_lineup", {
+        _match_id: lineupMatch.id,
+        _players: playersPayload,
+        _coaches: selectedCoaches,
+      });
+      if (error) throw error;
+      setLineupMatch(null);
+      await load();
+      setNotice("Susunan pemain dan pelatih tersimpan.");
+    } catch (error) {
+      setNotice(
+        errorMessage(error, "Susunan gagal disimpan. Perubahan sebelumnya tetap dipertahankan."),
+      );
+    } finally {
+      setBusy("");
     }
-    if (selectedCoaches.length) {
-      const { error } = await supabase
-        .from("match_coaches")
-        .upsert(selectedCoaches, { onConflict: "match_id,coach_id" });
-      if (error) {
-        setNotice(errorMessage(error, "Penugasan pelatih gagal disimpan."));
-        setBusy("");
-        return;
-      }
-    }
-    setNotice("Susunan pemain dan pelatih tersimpan.");
-    setLineupMatch(null);
-    await load();
-    setBusy("");
   }
 
   const columns: DataTableColumn<MatchView>[] = [

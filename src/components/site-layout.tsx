@@ -98,9 +98,17 @@ export function SiteLayout({
           </Sheet>
         </div>
       </header>
-      <main className={mobileNavigation ? "flex-1 pb-16 md:pb-0" : "flex-1"}>{children}</main>
+      <main
+        className={
+          mobileNavigation
+            ? "flex-1 pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0"
+            : "flex-1"
+        }
+      >
+        {children}
+      </main>
       <footer
-        className={`bg-secondary text-secondary-foreground ${mobileNavigation ? "pb-16 md:pb-0" : ""}`}
+        className={`bg-secondary text-secondary-foreground ${mobileNavigation ? "pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}
       >
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 md:grid-cols-[1.4fr_1fr_1fr]">
           <div className="flex items-start gap-4">
