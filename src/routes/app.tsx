@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   CalendarDays,
@@ -17,7 +17,8 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
-import { acceptPpdb, updateAccount } from "@/lib/admin.functions";
+import { acceptPpdb, createAccount, revokeRole, updateAccount } from "@/lib/admin.functions";
+import { signedUrl } from "@/lib/files";
 import {
   AdminContentModule,
   PaymentGatewayModule,
@@ -59,40 +60,60 @@ function AppWorkspace() {
       parent_name: string;
       parent_email: string;
       payment_status: string;
+      photo_path: string | null;
+      document_path: string | null;
+      payment_proof_path: string | null;
     }>
   >([]);
   const [ageGroups, setAgeGroups] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [accountNotice, setAccountNotice] = useState("");
+  const [activeAccounts, setActiveAccounts] = useState<
+    Array<{ id: string; full_name: string; email: string; role: string }>
+  >([]);
+  const [tempPassword, setTempPassword] = useState("");
 
   useEffect(() => {
     if (!auth.loading && !auth.session) void navigate({ to: "/masuk" });
   }, [auth.loading, auth.session, navigate]);
 
   const loadAdminData = useCallback(async () => {
-    const [applicationCount, accountCount, playerCount, accountRows, applicationRows, groupRows] =
-      await Promise.all([
-        supabase
-          .from("ppdb_applications")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "baru"),
-        supabase
-          .from("profiles")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "pending"),
-        supabase.from("players").select("id", { count: "exact", head: true }),
-        supabase
-          .from("profiles")
-          .select("id,full_name,email,phone")
-          .eq("status", "pending")
-          .order("full_name"),
-        supabase
-          .from("ppdb_applications")
-          .select("id,reg_code,child_name,parent_name,parent_email,payment_status")
-          .eq("status", "baru")
-          .order("created_at", { ascending: false }),
-        supabase.from("age_groups").select("id,name").order("sort_order"),
-      ]);
+    const [
+      applicationCount,
+      accountCount,
+      playerCount,
+      accountRows,
+      applicationRows,
+      groupRows,
+      activeRoleRows,
+      activeProfileRows,
+    ] = await Promise.all([
+      supabase
+        .from("ppdb_applications")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "baru"),
+      supabase
+        .from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending"),
+      supabase.from("players").select("id", { count: "exact", head: true }),
+      supabase
+        .from("profiles")
+        .select("id,full_name,email,phone")
+        .eq("status", "pending")
+        .order("full_name"),
+      supabase
+        .from("ppdb_applications")
+        .select(
+          "id,reg_code,child_name,parent_name,parent_email,payment_status,photo_path,document_path,payment_proof_path",
+        )
+        .eq("status", "baru")
+        .order("created_at", { ascending: false }),
+      supabase.from("age_groups").select("id,name").order("sort_order"),
+      supabase.from("user_roles").select("user_id,role"),
+      supabase.from("profiles").select("id,full_name,email").eq("status", "active"),
+    ]);
     setCounts({
       applications: applicationCount.count ?? 0,
       accounts: accountCount.count ?? 0,
@@ -101,12 +122,41 @@ function AppWorkspace() {
     setPendingAccounts(accountRows.data ?? []);
     setApplications(applicationRows.data ?? []);
     setAgeGroups(groupRows.data ?? []);
+    const roleMap = new Map((activeRoleRows.data ?? []).map((row) => [row.user_id, row.role]));
+    setActiveAccounts(
+      (activeProfileRows.data ?? [])
+        .map((profile) => ({ ...profile, role: roleMap.get(profile.id) ?? "" }))
+        .filter((profile) => profile.role),
+    );
     if (!selectedGroupId && groupRows.data?.[0]) setSelectedGroupId(groupRows.data[0].id);
   }, [selectedGroupId]);
 
   useEffect(() => {
     if (auth.isAdmin) void loadAdminData();
   }, [auth.isAdmin, loadAdminData]);
+
+  async function createManagedAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAccountNotice("");
+    setTempPassword("");
+    const data = new FormData(event.currentTarget);
+    try {
+      const result = await createAccount({
+        data: {
+          full_name: String(data.get("full_name") ?? ""),
+          email: String(data.get("email") ?? ""),
+          phone: String(data.get("phone") ?? ""),
+          role: String(data.get("role") ?? "orang_tua") as "admin" | "pelatih" | "orang_tua",
+        },
+      });
+      setTempPassword(result.tempPassword ?? "");
+      setAccountNotice(`Akun ${result.email} berhasil disiapkan.`);
+      event.currentTarget.reset();
+      await loadAdminData();
+    } catch (error) {
+      setAccountNotice(error instanceof Error ? error.message : "Akun gagal dibuat.");
+    }
+  }
 
   async function approveAccount(id: string) {
     setBusyId(id);
@@ -128,6 +178,26 @@ function AppWorkspace() {
     await acceptPpdb({ data: { applicationId: id, ageGroupId: selectedGroupId } });
     await loadAdminData();
     setBusyId("");
+  }
+
+  async function revokeAccountRole(id: string, role: "admin" | "pelatih" | "orang_tua") {
+    setBusyId(id);
+    setAccountNotice("");
+    try {
+      await revokeRole({ data: { userId: id, role } });
+      setAccountNotice("Peran berhasil dicabut.");
+      await loadAdminData();
+    } catch (error) {
+      setAccountNotice(error instanceof Error ? error.message : "Peran gagal dicabut.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function openPrivateFile(path: string | null) {
+    if (!path) return;
+    const url = await signedUrl(path);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
   }
 
   async function rejectApplication(id: string) {
@@ -258,6 +328,38 @@ function AppWorkspace() {
                             {PAYMENT_STATUS_LABEL[application.payment_status] ??
                               application.payment_status}
                           </p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {application.photo_path ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                type="button"
+                                onClick={() => void openPrivateFile(application.photo_path)}
+                              >
+                                Pasfoto
+                              </Button>
+                            ) : null}
+                            {application.document_path ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                type="button"
+                                onClick={() => void openPrivateFile(application.document_path)}
+                              >
+                                Akta / KK
+                              </Button>
+                            ) : null}
+                            {application.payment_proof_path ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                type="button"
+                                onClick={() => void openPrivateFile(application.payment_proof_path)}
+                              >
+                                Bukti bayar
+                              </Button>
+                            ) : null}
+                          </div>
                         </div>
                         <div className="flex gap-2">
                           <Button
@@ -283,43 +385,148 @@ function AppWorkspace() {
               )}
             </TabsContent>
             <TabsContent value="akun" className="mt-6">
-              {pendingAccounts.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Tidak ada akun menunggu persetujuan.
-                </p>
-              ) : (
-                <div className="grid gap-4">
-                  {pendingAccounts.map((account) => (
-                    <Card key={account.id}>
-                      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <p className="font-semibold">{account.full_name || account.email}</p>
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {account.email} · {account.phone || "Tanpa telepon"}
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            disabled={busyId === account.id}
-                            onClick={() => void approveAccount(account.id)}
+              <div className="grid gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Buat akun</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <form onSubmit={createManagedAccount} className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-2">
+                        <Label htmlFor="full_name">Nama lengkap</Label>
+                        <Input id="full_name" name="full_name" required />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="email">Email</Label>
+                        <Input id="email" name="email" type="email" required />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="phone">Nomor telepon</Label>
+                        <Input id="phone" name="phone" />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="role">Peran</Label>
+                        <select
+                          id="role"
+                          name="role"
+                          className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                        >
+                          <option value="orang_tua">Orang tua</option>
+                          <option value="pelatih">Pelatih</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Button type="submit">Buat akun</Button>
+                      </div>
+                    </form>
+                    {tempPassword ? (
+                      <div className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
+                        <p className="font-semibold">Kata sandi sementara</p>
+                        <p className="mt-1 font-mono text-base">{tempPassword}</p>
+                        <p className="mt-2 text-muted-foreground">
+                          Berikan sekali kepada pemilik akun. Sistem tidak menampilkan sandi ini
+                          kembali.
+                        </p>
+                      </div>
+                    ) : null}
+                    {accountNotice ? (
+                      <p className="mt-4 rounded-md border border-border bg-muted p-3 text-sm">
+                        {accountNotice}
+                      </p>
+                    ) : null}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Menunggu persetujuan</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {pendingAccounts.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        Tidak ada akun menunggu persetujuan.
+                      </p>
+                    ) : (
+                      <div className="grid gap-4">
+                        {pendingAccounts.map((account) => (
+                          <Card key={account.id}>
+                            <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                              <div>
+                                <p className="font-semibold">
+                                  {account.full_name || account.email}
+                                </p>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                  {account.email} · {account.phone || "Tanpa telepon"}
+                                </p>
+                              </div>
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  disabled={busyId === account.id}
+                                  onClick={() => void approveAccount(account.id)}
+                                >
+                                  Setujui
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busyId === account.id}
+                                  onClick={() => void rejectAccount(account.id)}
+                                >
+                                  Tolak
+                                </Button>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Akun aktif</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {activeAccounts.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">Belum ada akun aktif.</p>
+                    ) : (
+                      <div className="grid gap-3">
+                        {activeAccounts.map((account) => (
+                          <div
+                            key={account.id}
+                            className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between"
                           >
-                            Setujui
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busyId === account.id}
-                            onClick={() => void rejectAccount(account.id)}
-                          >
-                            Tolak
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              )}
+                            <div>
+                              <p className="font-semibold">{account.full_name || account.email}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {account.email} · {ROLE_LABEL[account.role] ?? account.role}
+                              </p>
+                            </div>
+                            {account.role !== "admin" ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busyId === account.id}
+                                onClick={() =>
+                                  void revokeAccountRole(
+                                    account.id,
+                                    account.role as "pelatih" | "orang_tua",
+                                  )
+                                }
+                              >
+                                Cabut peran
+                              </Button>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             </TabsContent>
             <TabsContent value="konten" className="mt-6">
               <AdminContentModule />

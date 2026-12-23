@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -10,12 +10,13 @@ import {
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { uploadPrivate, checkFile } from "@/lib/files";
+import { uploadPrivate, uploadPublic, signedUrl, checkFile } from "@/lib/files";
 import { rupiah, slugify, bulan } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/field";
 import { Textarea } from "@/components/ui/textarea";
 
 type PaymentGatewayConfig = {
@@ -30,6 +31,7 @@ type PaymentGatewayConfig = {
   va_prefix: string;
   va_banks: string[];
   callback_url: string;
+  webhook_url: string;
   updated_at: string;
 };
 
@@ -45,6 +47,7 @@ const DEFAULT_PAYMENT_CONFIG: PaymentGatewayConfig = {
   va_prefix: "",
   va_banks: [],
   callback_url: "",
+  webhook_url: "",
   updated_at: "",
 };
 
@@ -80,6 +83,7 @@ export function AdminContentModule() {
     Array<{ id: string; title: string; description: string; event_date: string }>
   >([]);
   const [busy, setBusy] = useState("");
+  const [selectedAlbumId, setSelectedAlbumId] = useState("");
   const [notice, setNotice] = useState("");
 
   async function load() {
@@ -144,11 +148,24 @@ export function AdminContentModule() {
     setNotice("");
     const data = new FormData(event.currentTarget);
     const title = String(data.get("title") ?? "").trim();
+    const coverFile = data.get("cover") as File | null;
+    let coverUrl: string | null = null;
+    if (coverFile && coverFile.size > 0) {
+      const fileError = checkFile(coverFile, false);
+      if (fileError) {
+        setNotice(fileError);
+        setBusy("");
+        return;
+      }
+      const uploaded = await uploadPublic("posts", coverFile);
+      coverUrl = uploaded.url;
+    }
     const result = await supabase.from("posts").insert({
       title,
       slug: slugify(title),
       excerpt: String(data.get("excerpt") ?? ""),
       content: String(data.get("content") ?? ""),
+      cover_url: coverUrl,
       published: data.get("published") === "on",
       published_at: new Date().toISOString(),
     });
@@ -176,10 +193,22 @@ export function AdminContentModule() {
     setBusy("album");
     setNotice("");
     const data = new FormData(event.currentTarget);
+    const coverFile = data.get("cover") as File | null;
+    let coverUrl: string | null = null;
+    if (coverFile && coverFile.size > 0) {
+      const fileError = checkFile(coverFile, false);
+      if (fileError) {
+        setNotice(fileError);
+        setBusy("");
+        return;
+      }
+      coverUrl = (await uploadPublic("albums", coverFile)).url;
+    }
     const result = await supabase.from("gallery_albums").insert({
       title: String(data.get("title") ?? ""),
       description: String(data.get("description") ?? ""),
       event_date: String(data.get("event_date") ?? ""),
+      cover_url: coverUrl,
     });
     setNotice(
       result.error
@@ -191,6 +220,39 @@ export function AdminContentModule() {
       event.currentTarget.reset();
       await load();
     }
+  }
+
+  async function savePhotos(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedAlbumId) {
+      setNotice("Pilih album dokumentasi terlebih dahulu.");
+      return;
+    }
+    setBusy("photos");
+    setNotice("");
+    const files = (new FormData(event.currentTarget).getAll("photos") as File[]).filter(
+      (file) => file.size > 0,
+    );
+    if (files.length === 0) {
+      setNotice("Pilih minimal satu foto.");
+      setBusy("");
+      return;
+    }
+    for (const file of files) {
+      const fileError = checkFile(file, false);
+      if (fileError) {
+        setNotice(fileError);
+        setBusy("");
+        return;
+      }
+      const uploaded = await uploadPublic(`gallery/${selectedAlbumId}`, file);
+      await supabase
+        .from("gallery_photos")
+        .insert({ album_id: selectedAlbumId, url: uploaded.url, path: uploaded.path, caption: "" });
+    }
+    setNotice(`${files.length} foto berhasil ditambahkan ke album.`);
+    setBusy("");
+    event.currentTarget.reset();
   }
 
   return (
@@ -205,28 +267,85 @@ export function AdminContentModule() {
         <CardContent>
           <form onSubmit={saveSettings} className="grid gap-4 sm:grid-cols-2">
             <Field label="Tagline" htmlFor="tagline">
-              <Input id="tagline" name="tagline" defaultValue={settings.tagline} />
+              <Input
+                id="tagline"
+                name="tagline"
+                value={settings.tagline}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, tagline: event.target.value }))
+                }
+              />
             </Field>
             <Field label="Telepon" htmlFor="phone">
-              <Input id="phone" name="phone" defaultValue={settings.phone} />
+              <Input
+                id="phone"
+                name="phone"
+                value={settings.phone}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, phone: event.target.value }))
+                }
+              />
             </Field>
             <Field label="Email" htmlFor="email">
-              <Input id="email" name="email" type="email" defaultValue={settings.email} />
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                value={settings.email}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, email: event.target.value }))
+                }
+              />
             </Field>
             <Field label="Alamat" htmlFor="address">
-              <Input id="address" name="address" defaultValue={settings.address} />
+              <Input
+                id="address"
+                name="address"
+                value={settings.address}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, address: event.target.value }))
+                }
+              />
             </Field>
             <Field label="Tentang SSB" htmlFor="about">
-              <Textarea id="about" name="about" defaultValue={settings.about} />
+              <Textarea
+                id="about"
+                name="about"
+                value={settings.about}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, about: event.target.value }))
+                }
+              />
             </Field>
             <Field label="Visi" htmlFor="vision">
-              <Textarea id="vision" name="vision" defaultValue={settings.vision} />
+              <Textarea
+                id="vision"
+                name="vision"
+                value={settings.vision}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, vision: event.target.value }))
+                }
+              />
             </Field>
             <Field label="Misi" htmlFor="mission">
-              <Textarea id="mission" name="mission" defaultValue={settings.mission} />
+              <Textarea
+                id="mission"
+                name="mission"
+                value={settings.mission}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, mission: event.target.value }))
+                }
+              />
             </Field>
             <Field label="Informasi rekening" htmlFor="bank_info">
-              <Textarea id="bank_info" name="bank_info" defaultValue={settings.bank_info} />
+              <Textarea
+                id="bank_info"
+                name="bank_info"
+                value={settings.bank_info}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, bank_info: event.target.value }))
+                }
+              />
             </Field>
             <Field label="Biaya PPDB" htmlFor="registration_fee">
               <Input
@@ -234,7 +353,13 @@ export function AdminContentModule() {
                 name="registration_fee"
                 type="number"
                 min="0"
-                defaultValue={settings.registration_fee}
+                value={settings.registration_fee}
+                onChange={(event) =>
+                  setSettings((current) => ({
+                    ...current,
+                    registration_fee: Number(event.target.value),
+                  }))
+                }
               />
             </Field>
             <Field label="Biaya SPP bulanan" htmlFor="monthly_fee">
@@ -243,7 +368,13 @@ export function AdminContentModule() {
                 name="monthly_fee"
                 type="number"
                 min="0"
-                defaultValue={settings.monthly_fee}
+                value={settings.monthly_fee}
+                onChange={(event) =>
+                  setSettings((current) => ({
+                    ...current,
+                    monthly_fee: Number(event.target.value),
+                  }))
+                }
               />
             </Field>
             <label className="flex items-center gap-2 text-sm">
@@ -273,6 +404,9 @@ export function AdminContentModule() {
             </Field>
             <Field label="Isi berita" htmlFor="post_content">
               <Textarea id="post_content" name="content" rows={8} required />
+            </Field>
+            <Field label="Sampul berita" htmlFor="post_cover">
+              <Input id="post_cover" name="cover" type="file" accept="image/*" />
             </Field>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="published" defaultChecked /> Publikasikan
@@ -325,8 +459,37 @@ export function AdminContentModule() {
             <Field label="Tanggal" htmlFor="album_date">
               <Input id="album_date" name="event_date" type="date" required />
             </Field>
+            <Field label="Sampul album" htmlFor="album_cover">
+              <Input id="album_cover" name="cover" type="file" accept="image/*" />
+            </Field>
             <Button type="submit" disabled={busy === "album"}>
               Tambah
+            </Button>
+          </form>
+          <form
+            onSubmit={savePhotos}
+            className="mt-5 grid gap-3 rounded-md border p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+          >
+            <Field label="Album tujuan" htmlFor="photo_album">
+              <select
+                id="photo_album"
+                value={selectedAlbumId}
+                onChange={(event) => setSelectedAlbumId(event.target.value)}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">Pilih album</option>
+                {albums.map((album) => (
+                  <option key={album.id} value={album.id}>
+                    {album.title}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Foto galeri" htmlFor="gallery_photos">
+              <Input id="gallery_photos" name="photos" type="file" accept="image/*" multiple />
+            </Field>
+            <Button type="submit" disabled={busy === "photos"}>
+              {busy === "photos" ? "Mengunggah..." : "Unggah foto"}
             </Button>
           </form>
           <div className="mt-4 grid gap-2">
@@ -356,19 +519,36 @@ export function PlayerAdminModule() {
   const [coaches, setCoaches] = useState<Array<{ id: string; full_name: string; email: string }>>(
     [],
   );
+  const [parents, setParents] = useState<Array<{ id: string; full_name: string; email: string }>>(
+    [],
+  );
+  const [relations, setRelations] = useState<
+    Array<{ id: string; parent_id: string; player_id: string }>
+  >([]);
   const [notice, setNotice] = useState("");
 
   async function load() {
-    const [groupResult, playerResult, coachResult] = await Promise.all([
-      supabase.from("age_groups").select("id,name,description").order("sort_order"),
-      supabase.from("players").select("id,full_name,age_group_id,status").order("full_name"),
-      supabase.from("profiles").select("id,full_name,email").eq("status", "active"),
-    ]);
+    const [groupResult, playerResult, profileResult, relationResult, roleResult] =
+      await Promise.all([
+        supabase.from("age_groups").select("id,name,description").order("sort_order"),
+        supabase.from("players").select("id,full_name,age_group_id,status").order("full_name"),
+        supabase.from("profiles").select("id,full_name,email").eq("status", "active"),
+        supabase.from("parent_players").select("id,parent_id,player_id"),
+        supabase.from("user_roles").select("user_id,role"),
+      ]);
     setGroups(groupResult.data ?? []);
     setPlayers(playerResult.data ?? []);
-    const roleIds = await supabase.from("user_roles").select("user_id").eq("role", "pelatih");
-    const ids = new Set((roleIds.data ?? []).map((row) => row.user_id));
-    setCoaches((coachResult.data ?? []).filter((profile) => ids.has(profile.id)));
+    const roleRows = roleResult.data ?? [];
+    const coachIds = new Set(
+      roleRows.filter((row) => row.role === "pelatih").map((row) => row.user_id),
+    );
+    const parentIds = new Set(
+      roleRows.filter((row) => row.role === "orang_tua").map((row) => row.user_id),
+    );
+    const profiles = profileResult.data ?? [];
+    setCoaches(profiles.filter((profile) => coachIds.has(profile.id)));
+    setParents(profiles.filter((profile) => parentIds.has(profile.id)));
+    setRelations(relationResult.data ?? []);
   }
 
   useEffect(() => {
@@ -415,6 +595,27 @@ export function PlayerAdminModule() {
       event.currentTarget.reset();
       await load();
     }
+  }
+
+  async function assignParent(parentId: string, playerId: string) {
+    if (!parentId || !playerId) return;
+    const result = await supabase
+      .from("parent_players")
+      .upsert(
+        { parent_id: parentId, player_id: playerId },
+        { onConflict: "parent_id,player_id", ignoreDuplicates: true },
+      );
+    setNotice(
+      result.error
+        ? messageError(result.error, "Tautan orang tua gagal")
+        : "Orang tua berhasil ditautkan ke pemain",
+    );
+    if (!result.error) await load();
+  }
+
+  async function removeRelation(id: string) {
+    await supabase.from("parent_players").delete().eq("id", id);
+    await load();
   }
 
   async function assignCoach(coachId: string, ageGroupId: string) {
@@ -575,6 +776,71 @@ export function PlayerAdminModule() {
             >
               Tugaskan
             </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Tautan orang tua-pemain</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select
+              id="parent"
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Pilih orang tua</option>
+              {parents.map((parent) => (
+                <option key={parent.id} value={parent.id}>
+                  {parent.full_name || parent.email}
+                </option>
+              ))}
+            </select>
+            <select
+              id="child"
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Pilih pemain</option>
+              {players.map((player) => (
+                <option key={player.id} value={player.id}>
+                  {player.full_name}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              onClick={() => {
+                const parentId = (document.getElementById("parent") as HTMLSelectElement).value;
+                const playerId = (document.getElementById("child") as HTMLSelectElement).value;
+                void assignParent(parentId, playerId);
+              }}
+            >
+              Tautkan
+            </Button>
+          </div>
+          <div className="mt-4 grid gap-2">
+            {relations.map((relation) => (
+              <div
+                key={relation.id}
+                className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
+              >
+                <span>
+                  {parents.find((parent) => parent.id === relation.parent_id)?.full_name ??
+                    "Orang tua"}{" "}
+                  -{" "}
+                  {players.find((player) => player.id === relation.player_id)?.full_name ??
+                    "Pemain"}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void removeRelation(relation.id)}
+                >
+                  Putuskan
+                </Button>
+              </div>
+            ))}
           </div>
         </CardContent>
       </Card>
@@ -1028,6 +1294,9 @@ export function PaymentGatewayModule() {
       callback_url:
         config.callback_url.trim() ||
         (typeof window !== "undefined" ? `${window.location.origin}/api/payments/callback` : ""),
+      webhook_url:
+        config.webhook_url.trim() ||
+        (typeof window !== "undefined" ? `${window.location.origin}/api/payments/webhook` : ""),
       updated_at: new Date().toISOString(),
     };
 
@@ -1166,6 +1435,14 @@ export function PaymentGatewayModule() {
                   placeholder="https://domain-ssb/api/payments/callback"
                 />
               </Field>
+              <Field label="URL webhook penyedia" htmlFor="webhook_url">
+                <Input
+                  id="webhook_url"
+                  value={config.webhook_url}
+                  onChange={(event) => updateConfig("webhook_url", event.target.value)}
+                  placeholder="https://domain-ssb/api/payments/webhook"
+                />
+              </Field>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
@@ -1240,7 +1517,7 @@ export function PaymentGatewayModule() {
               </Card>
             </div>
 
-            <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            <div className="rounded-md border border-border bg-muted p-4 text-sm text-foreground">
               Rahasia penyedia seperti Server Key, API Secret, atau Webhook Secret tidak boleh
               dimasukkan ke modul ini. Simpan di Lovable Secrets dan hubungkan Edge Function
               pembayaran terpisah.
@@ -1382,7 +1659,20 @@ export function FeeAdminModule() {
                     {bulan(invoice.period)} · {rupiah(invoice.amount)} · {invoice.status}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {invoice.proof_path ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      onClick={async () => {
+                        const url = await signedUrl(invoice.proof_path);
+                        if (url) window.open(url, "_blank", "noopener,noreferrer");
+                      }}
+                    >
+                      Lihat bukti
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     disabled={invoice.status === "lunas"}
@@ -1628,23 +1918,6 @@ export function ParentModule({ parentId }: { parentId: string }) {
           {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
         </CardContent>
       </Card>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
     </div>
   );
 }
