@@ -70,7 +70,7 @@ function Index() {
               </Button>
             </div>
           </div>
-          <div className="order-1 mx-auto grid aspect-square w-full max-w-[17rem] place-items-center border border-gold/25 bg-white/[0.03] p-8 sm:max-w-[20rem] md:order-2 md:max-w-[24rem] md:p-10">
+          <div className="order-1 mx-auto grid aspect-square w-full max-w-[17rem] place-items-center border border-gold/25 bg-background/30 p-8 sm:max-w-[20rem] md:order-2 md:max-w-[24rem] md:p-10">
             <img
               src={logoUrl}
               alt="Logo SSB Astro M.E Makassar"
@@ -190,9 +190,11 @@ function Index() {
                         const photoUrl = publicMediaUrl(player.public_photo_path);
                         const stats = statsByPlayer.get(player.id);
                         return (
-                          <article
+                          <Link
                             key={player.id}
-                            className="overflow-hidden rounded-sm border border-border bg-card"
+                            to="/pemain/$playerId"
+                            params={{ playerId: player.id }}
+                            className="group block cursor-pointer overflow-hidden rounded-sm border border-border bg-card transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <div className="aspect-[4/5] bg-muted">
                               {photoUrl ? (
@@ -209,7 +211,7 @@ function Index() {
                               )}
                             </div>
                             <div className="p-3">
-                              <h3 className="truncate font-display font-bold uppercase">
+                              <h3 className="truncate font-display font-bold uppercase group-hover:text-primary">
                                 {player.full_name}
                               </h3>
                               <p className="mt-1 truncate text-sm text-muted-foreground">
@@ -226,7 +228,7 @@ function Index() {
                                 ) : null}
                               </div>
                             </div>
-                          </article>
+                          </Link>
                         );
                       })}
                     </div>

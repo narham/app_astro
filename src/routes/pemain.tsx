@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PageHero, SiteLayout } from "@/components/site-layout";
 import { Input } from "@/components/ui/input";
@@ -23,12 +23,19 @@ export const Route = createFileRoute("/pemain")({
         content: "Daftar pemain aktif SSB Astro M.E Makassar menurut kelompok umur dan posisi.",
       },
       { property: "og:title", content: "Skuad Pemain - SSB Astro M.E Makassar" },
+      { property: "og:description", content: "Daftar pemain aktif SSB Astro M.E Makassar menurut kelompok umur dan posisi." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: PlayersPage,
+  component: PlayersRoute,
 });
 
-function PlayersPage() {
+function PlayersRoute() {
+  return <Outlet />;
+}
+
+export function PlayersPage() {
   const { data } = useSuspenseQuery(rosterQuery);
   const [group, setGroup] = useState("all");
   const [position, setPosition] = useState("all");
@@ -67,18 +74,20 @@ function PlayersPage() {
             </div>
             <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
               {topScorers.map((player, index) => (
-                <div
+                <Link
                   key={player.id}
-                  className="flex items-center justify-between gap-3 rounded-sm bg-muted px-3 py-2"
+                  to="/pemain/$playerId"
+                  params={{ playerId: player.id }}
+                  className="group flex items-center justify-between gap-3 rounded-sm bg-muted px-3 py-2 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs text-muted-foreground">
                       {index + 1} · {player.age_group_name}
                     </p>
-                    <p className="truncate font-semibold">{player.full_name}</p>
+                    <p className="truncate font-semibold group-hover:text-primary">{player.full_name}</p>
                   </div>
                   <strong className="font-display text-xl">{player.goals}</strong>
-                </div>
+                </Link>
               ))}
             </div>
           </section>
@@ -123,7 +132,12 @@ function PlayersPage() {
               const photoUrl = publicMediaUrl(player.public_photo_path);
               const stats = statsById.get(player.id);
               return (
-                <article key={player.id} className="overflow-hidden rounded-md border bg-card">
+                <Link
+                  key={player.id}
+                  to="/pemain/$playerId"
+                  params={{ playerId: player.id }}
+                  className="group block cursor-pointer overflow-hidden rounded-md border bg-card transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   <div className="aspect-[4/5] overflow-hidden bg-muted">
                     {photoUrl ? (
                       <img
@@ -142,7 +156,7 @@ function PlayersPage() {
                     <p className="text-xs font-semibold uppercase text-primary">
                       {player.age_group_name}
                     </p>
-                    <h2 className="mt-1 truncate font-display text-lg font-bold uppercase">
+                    <h2 className="mt-1 truncate font-display text-lg font-bold uppercase group-hover:text-primary">
                       {player.full_name}
                     </h2>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -159,7 +173,7 @@ function PlayersPage() {
                       ) : null}
                     </div>
                   </div>
-                </article>
+                </Link>
               );
             })}
           </div>

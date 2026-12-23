@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { SiteLayout } from "@/components/site-layout";
 import { RouteError, RouteNotFound } from "@/components/route-states";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { albumQuery } from "@/lib/site.queries";
 import { tanggal } from "@/lib/format";
 
@@ -42,6 +44,7 @@ export const Route = createFileRoute("/dokumentasi/$albumId")({
 function AlbumPage() {
   const { albumId } = Route.useParams();
   const { data } = useSuspenseQuery(albumQuery(albumId));
+  const [activePhoto, setActivePhoto] = useState<{ url: string; caption: string } | null>(null);
   return (
     <SiteLayout>
       <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
@@ -58,15 +61,30 @@ function AlbumPage() {
           <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
             {data.photos.map((p) => (
               <figure key={p.id} className="overflow-hidden rounded-sm border border-border bg-card">
-                <a href={p.url} target="_blank" rel="noreferrer">
+                <button
+                  type="button"
+                  className="block w-full cursor-zoom-in"
+                  onClick={() => setActivePhoto({ url: p.url, caption: p.caption || data.album.title })}
+                  aria-label={`Pratinjau foto ${p.caption || data.album.title}`}
+                >
                   <img src={p.url} alt={p.caption || data.album.title} loading="lazy" className="aspect-square w-full object-cover" />
-                </a>
+                </button>
                 {p.caption ? <figcaption className="p-2 text-xs text-muted-foreground">{p.caption}</figcaption> : null}
               </figure>
             ))}
           </div>
         )}
       </div>
+      <Dialog open={Boolean(activePhoto)} onOpenChange={(open) => { if (!open) setActivePhoto(null); }}>
+        <DialogContent className="max-w-5xl border-0 bg-black/95 p-2 text-white sm:p-4">
+          <DialogHeader>
+            <DialogTitle className="text-white">{activePhoto?.caption ?? "Pratinjau foto"}</DialogTitle>
+          </DialogHeader>
+          {activePhoto ? (
+            <img src={activePhoto.url} alt={activePhoto.caption} className="mx-auto max-h-[75vh] w-auto max-w-full object-contain" />
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </SiteLayout>
   );
 }

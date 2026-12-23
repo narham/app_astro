@@ -34,6 +34,8 @@ export const Route = createFileRoute("/pertandingan/")({
         property: "og:description",
         content: "Jadwal dan hasil pertandingan SSB Astro M.E Makassar.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: MatchIndexPage,

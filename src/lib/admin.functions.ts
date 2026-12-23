@@ -49,8 +49,16 @@ export const revokeRole = createServerFn({ method: "POST" })
 
 export const acceptPpdb = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ applicationId: z.string().uuid(), ageGroupId: z.string().uuid() }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({
+        applicationId: z.string().uuid(),
+        ageGroupId: z.string().uuid(),
+        adminNote: z.string().max(500).default(""),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
-    return acceptApplication(data.applicationId, data.ageGroupId);
+    return acceptApplication(data.applicationId, data.ageGroupId, data.adminNote);
   });

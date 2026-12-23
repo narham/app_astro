@@ -29,6 +29,7 @@ export async function ensureAccount(input: { email: string; full_name: string; p
 
   let userId = existing?.id ?? null;
   let tempPassword: string | null = null;
+  let createdUser = false;
   if (!userId) {
     tempPassword = makePassword();
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
@@ -42,6 +43,7 @@ export async function ensureAccount(input: { email: string; full_name: string; p
       throw new Error("Akun tidak dapat dibuat. Periksa kembali alamat email.");
     }
     userId = data.user.id;
+    createdUser = true;
   }
 
   const { error: profileError } = await supabaseAdmin
@@ -52,11 +54,17 @@ export async function ensureAccount(input: { email: string; full_name: string; p
       phone: existing?.phone ? existing.phone : input.phone,
     })
     .eq("id", userId);
-  if (profileError) throw new Error("Gagal mengaktifkan akun");
+  if (profileError) {
+    if (createdUser) await supabaseAdmin.auth.admin.deleteUser(userId);
+    throw new Error("Gagal mengaktifkan akun");
+  }
   const { error: roleError } = await supabaseAdmin
     .from("user_roles")
     .upsert({ user_id: userId, role: input.role }, { onConflict: "user_id,role", ignoreDuplicates: true });
-  if (roleError) throw new Error("Gagal memberi peran");
+  if (roleError) {
+    if (createdUser) await supabaseAdmin.auth.admin.deleteUser(userId);
+    throw new Error("Gagal memberi peran");
+  }
   return { userId, tempPassword, email };
 }
 
@@ -80,7 +88,11 @@ export async function removeRole(userId: string, role: AppRole) {
   if (error) throw new Error("Gagal mencabut peran");
 }
 
-export async function acceptApplication(applicationId: string, ageGroupId: string) {
+export async function acceptApplication(
+  applicationId: string,
+  ageGroupId: string,
+  adminNote: string,
+) {
   const { data: app, error } = await supabaseAdmin
     .from("ppdb_applications")
     .select("*")
@@ -89,45 +101,83 @@ export async function acceptApplication(applicationId: string, ageGroupId: strin
   if (error || !app) throw new Error("Pendaftaran tidak ditemukan");
   if (app.status !== "baru") throw new Error("Pendaftaran ini sudah diproses");
 
-  const { data: player, error: playerError } = await supabaseAdmin
-    .from("players")
-    .insert({
-      full_name: app.child_name,
-      birth_date: app.birth_date,
-      birth_place: app.birth_place,
-      gender: app.gender,
-      position: app.position,
-      school: app.school,
-      address: app.address,
-      age_group_id: ageGroupId,
-    })
-    .select("id")
-    .single();
-  if (playerError || !player) throw new Error("Gagal membuat data pemain");
+  let playerId: string | null = null;
+  let copiedPhotoPath: string | null = null;
+  let createdParentId: string | null = null;
+  try {
+    const { data: player, error: playerError } = await supabaseAdmin
+      .from("players")
+      .insert({
+        full_name: app.child_name,
+        birth_date: app.birth_date,
+        birth_place: app.birth_place,
+        gender: app.gender,
+        position: app.position,
+        school: app.school,
+        address: app.address,
+        age_group_id: ageGroupId,
+      })
+      .select("id")
+      .single();
+    if (playerError || !player) throw new Error("Gagal membuat data pemain");
+    playerId = player.id;
 
-  if (app.photo_path) {
-    const ext = app.photo_path.split(".").pop() ?? "jpg";
-    const target = `players/${player.id}/foto.${ext}`;
-    const copy = await supabaseAdmin.storage.from("private-files").copy(app.photo_path, target);
-    if (!copy.error) await supabaseAdmin.from("players").update({ photo_path: target }).eq("id", player.id);
+    if (app.photo_path) {
+      const ext = app.photo_path.split(".").pop() ?? "jpg";
+      const target = `players/${player.id}/foto.${ext}`;
+      const copy = await supabaseAdmin.storage.from("private-files").copy(app.photo_path, target);
+      if (!copy.error) {
+        copiedPhotoPath = target;
+        const { error: photoError } = await supabaseAdmin
+          .from("players")
+          .update({ photo_path: target })
+          .eq("id", player.id);
+        if (photoError) throw new Error("Gagal menyimpan foto pemain");
+      }
+    }
+
+    const account = await ensureAccount({
+      email: app.parent_email,
+      full_name: app.parent_name,
+      phone: app.parent_phone,
+      role: "orang_tua",
+    });
+    if (account.tempPassword) createdParentId = account.userId;
+
+    const { error: relationError } = await supabaseAdmin
+      .from("parent_players")
+      .upsert(
+        { parent_id: account.userId, player_id: player.id },
+        { onConflict: "parent_id,player_id", ignoreDuplicates: true },
+      );
+    if (relationError) throw new Error("Gagal menautkan akun orang tua dengan pemain");
+
+    const { data: updatedApplication, error: updateError } = await supabaseAdmin
+      .from("ppdb_applications")
+      .update({ status: "diterima", player_id: player.id, admin_note: adminNote })
+      .eq("id", applicationId)
+      .eq("status", "baru")
+      .select("id")
+      .maybeSingle();
+    if (updateError || !updatedApplication) {
+      throw new Error("Pendaftaran berubah atau gagal diperbarui; proses penerimaan dibatalkan");
+    }
+    return { playerId: player.id, email: account.email, tempPassword: account.tempPassword };
+  } catch (error) {
+    if (playerId) {
+      const { error: deletePlayerError } = await supabaseAdmin.from("players").delete().eq("id", playerId);
+      if (deletePlayerError) console.error("rollback player", deletePlayerError.message);
+    }
+    if (copiedPhotoPath) {
+      const { error: deletePhotoError } = await supabaseAdmin.storage
+        .from("private-files")
+        .remove([copiedPhotoPath]);
+      if (deletePhotoError) console.error("rollback player photo", deletePhotoError.message);
+    }
+    if (createdParentId) {
+      const { error: deleteParentError } = await supabaseAdmin.auth.admin.deleteUser(createdParentId);
+      if (deleteParentError) console.error("rollback parent account", deleteParentError.message);
+    }
+    throw error;
   }
-
-  const account = await ensureAccount({
-    email: app.parent_email,
-    full_name: app.parent_name,
-    phone: app.parent_phone,
-    role: "orang_tua",
-  });
-  await supabaseAdmin
-    .from("parent_players")
-    .upsert(
-      { parent_id: account.userId, player_id: player.id },
-      { onConflict: "parent_id,player_id", ignoreDuplicates: true },
-    );
-  const { error: updateError } = await supabaseAdmin
-    .from("ppdb_applications")
-    .update({ status: "diterima", player_id: player.id })
-    .eq("id", applicationId);
-  if (updateError) throw new Error("Pemain dibuat, tetapi status pendaftaran gagal diperbarui");
-  return { playerId: player.id, email: account.email, tempPassword: account.tempPassword };
 }

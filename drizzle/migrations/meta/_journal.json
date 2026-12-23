@@ -29,6 +29,20 @@
       "when": 1798039181076,
       "tag": "0003_private_storage_buckets",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798041669000,
+      "tag": "0004_allow_draft_posts",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798041856000,
+      "tag": "0005_validate_ppdb_upload_folder",
+      "breakpoints": true
     }
   ]
 }

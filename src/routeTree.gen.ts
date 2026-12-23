@@ -18,6 +18,8 @@ import { Route as BeritaIndexRouteImport } from './routes/berita.index'
 import { Route as BeritaSlugRouteImport } from './routes/berita.$slug'
 import { Route as DokumentasiIndexRouteImport } from './routes/dokumentasi.index'
 import { Route as DokumentasiAlbumIdRouteImport } from './routes/dokumentasi.$albumId'
+import { Route as PemainIndexRouteImport } from './routes/pemain.index'
+import { Route as PemainPlayerIdRouteImport } from './routes/pemain.$playerId'
 import { Route as PertandinganIndexRouteImport } from './routes/pertandingan.index'
 import { Route as PertandinganMatchIdRouteImport } from './routes/pertandingan.$matchId'
 import { Route as PpdbIndexRouteImport } from './routes/ppdb.index'
@@ -69,6 +71,16 @@ const DokumentasiAlbumIdRoute = DokumentasiAlbumIdRouteImport.update({
   path: '/dokumentasi/$albumId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PemainIndexRoute = PemainIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PemainRoute,
+} as any)
+const PemainPlayerIdRoute = PemainPlayerIdRouteImport.update({
+  id: '/$playerId',
+  path: '/$playerId',
+  getParentRoute: () => PemainRoute,
+} as any)
 const PertandinganIndexRoute = PertandinganIndexRouteImport.update({
   id: '/pertandingan/',
   path: '/pertandingan/',
@@ -99,14 +111,16 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
   '/masuk': typeof MasukRoute
-  '/pemain': typeof PemainRoute
+  '/pemain': typeof PemainRouteWithChildren
   '/profil': typeof ProfilRoute
   '/berita/$slug': typeof BeritaSlugRoute
   '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/pemain/$playerId': typeof PemainPlayerIdRoute
   '/pertandingan/$matchId': typeof PertandinganMatchIdRoute
   '/ppdb/status': typeof PpdbStatusRoute
   '/berita/': typeof BeritaIndexRoute
   '/dokumentasi/': typeof DokumentasiIndexRoute
+  '/pemain/': typeof PemainIndexRoute
   '/pertandingan/': typeof PertandinganIndexRoute
   '/ppdb/': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
@@ -115,14 +129,15 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
   '/masuk': typeof MasukRoute
-  '/pemain': typeof PemainRoute
   '/profil': typeof ProfilRoute
   '/berita/$slug': typeof BeritaSlugRoute
   '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/pemain/$playerId': typeof PemainPlayerIdRoute
   '/pertandingan/$matchId': typeof PertandinganMatchIdRoute
   '/ppdb/status': typeof PpdbStatusRoute
   '/berita': typeof BeritaIndexRoute
   '/dokumentasi': typeof DokumentasiIndexRoute
+  '/pemain': typeof PemainIndexRoute
   '/pertandingan': typeof PertandinganIndexRoute
   '/ppdb': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
@@ -132,14 +147,16 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
   '/masuk': typeof MasukRoute
-  '/pemain': typeof PemainRoute
+  '/pemain': typeof PemainRouteWithChildren
   '/profil': typeof ProfilRoute
   '/berita/$slug': typeof BeritaSlugRoute
   '/dokumentasi/$albumId': typeof DokumentasiAlbumIdRoute
+  '/pemain/$playerId': typeof PemainPlayerIdRoute
   '/pertandingan/$matchId': typeof PertandinganMatchIdRoute
   '/ppdb/status': typeof PpdbStatusRoute
   '/berita/': typeof BeritaIndexRoute
   '/dokumentasi/': typeof DokumentasiIndexRoute
+  '/pemain/': typeof PemainIndexRoute
   '/pertandingan/': typeof PertandinganIndexRoute
   '/ppdb/': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
@@ -154,10 +171,12 @@ export interface FileRouteTypes {
     | '/profil'
     | '/berita/$slug'
     | '/dokumentasi/$albumId'
+    | '/pemain/$playerId'
     | '/pertandingan/$matchId'
     | '/ppdb/status'
     | '/berita/'
     | '/dokumentasi/'
+    | '/pemain/'
     | '/pertandingan/'
     | '/ppdb/'
     | '/api/public/media/$'
@@ -166,14 +185,15 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/masuk'
-    | '/pemain'
     | '/profil'
     | '/berita/$slug'
     | '/dokumentasi/$albumId'
+    | '/pemain/$playerId'
     | '/pertandingan/$matchId'
     | '/ppdb/status'
     | '/berita'
     | '/dokumentasi'
+    | '/pemain'
     | '/pertandingan'
     | '/ppdb'
     | '/api/public/media/$'
@@ -186,10 +206,12 @@ export interface FileRouteTypes {
     | '/profil'
     | '/berita/$slug'
     | '/dokumentasi/$albumId'
+    | '/pemain/$playerId'
     | '/pertandingan/$matchId'
     | '/ppdb/status'
     | '/berita/'
     | '/dokumentasi/'
+    | '/pemain/'
     | '/pertandingan/'
     | '/ppdb/'
     | '/api/public/media/$'
@@ -199,7 +221,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRoute
   MasukRoute: typeof MasukRoute
-  PemainRoute: typeof PemainRoute
+  PemainRoute: typeof PemainRouteWithChildren
   ProfilRoute: typeof ProfilRoute
   BeritaSlugRoute: typeof BeritaSlugRoute
   DokumentasiAlbumIdRoute: typeof DokumentasiAlbumIdRoute
@@ -277,6 +299,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DokumentasiAlbumIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pemain/': {
+      id: '/pemain/'
+      path: '/'
+      fullPath: '/pemain/'
+      preLoaderRoute: typeof PemainIndexRouteImport
+      parentRoute: typeof PemainRoute
+    }
+    '/pemain/$playerId': {
+      id: '/pemain/$playerId'
+      path: '/$playerId'
+      fullPath: '/pemain/$playerId'
+      preLoaderRoute: typeof PemainPlayerIdRouteImport
+      parentRoute: typeof PemainRoute
+    }
     '/pertandingan/': {
       id: '/pertandingan/'
       path: '/pertandingan'
@@ -315,11 +351,24 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface PemainRouteChildren {
+  PemainPlayerIdRoute: typeof PemainPlayerIdRoute
+  PemainIndexRoute: typeof PemainIndexRoute
+}
+
+const PemainRouteChildren: PemainRouteChildren = {
+  PemainPlayerIdRoute: PemainPlayerIdRoute,
+  PemainIndexRoute: PemainIndexRoute,
+}
+
+const PemainRouteWithChildren =
+  PemainRoute._addFileChildren(PemainRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRoute,
   MasukRoute: MasukRoute,
-  PemainRoute: PemainRoute,
+  PemainRoute: PemainRouteWithChildren,
   ProfilRoute: ProfilRoute,
   BeritaSlugRoute: BeritaSlugRoute,
   DokumentasiAlbumIdRoute: DokumentasiAlbumIdRoute,

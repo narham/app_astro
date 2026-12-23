@@ -13,7 +13,16 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadPrivate, uploadPublic, signedUrl, checkFile } from "@/lib/files";
-import { rupiah, slugify, bulan, tanggal } from "@/lib/format";
+import { cleanupFeeProof } from "@/lib/files.functions";
+import {
+  ATTENDANCE_LABEL,
+  FEE_STATUS_LABEL,
+  rupiah,
+  slugify,
+  bulan,
+  tanggal,
+} from "@/lib/format";
+import { attendanceSummary } from "@/lib/rules";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,17 +98,24 @@ export function AdminContentModule() {
       excerpt: string;
       content: string;
       published: boolean;
+      published_at: string | null;
+      cover_url: string | null;
     }>
   >([]);
   const [albums, setAlbums] = useState<
-    Array<{ id: string; title: string; description: string; event_date: string }>
+    Array<{ id: string; title: string; description: string; event_date: string; cover_url: string | null }>
   >([]);
+  const [photos, setPhotos] = useState<
+    Array<{ id: string; album_id: string; url: string; path: string | null; caption: string }>
+  >([]);
+  const [editingPost, setEditingPost] = useState<(typeof posts)[number] | null>(null);
+  const [editingAlbum, setEditingAlbum] = useState<(typeof albums)[number] | null>(null);
   const [busy, setBusy] = useState("");
   const [selectedAlbumId, setSelectedAlbumId] = useState("");
   const [notice, setNotice] = useState("");
 
   async function load() {
-    const [settingsResult, postsResult, albumsResult] = await Promise.all([
+    const [settingsResult, postsResult, albumsResult, photosResult] = await Promise.all([
       supabase
         .from("site_settings")
         .select(
@@ -109,16 +125,21 @@ export function AdminContentModule() {
         .maybeSingle(),
       supabase
         .from("posts")
-        .select("id,title,slug,excerpt,content,published")
+        .select("id,title,slug,excerpt,content,published,published_at,cover_url")
         .order("created_at", { ascending: false }),
       supabase
         .from("gallery_albums")
-        .select("id,title,description,event_date")
+        .select("id,title,description,event_date,cover_url")
         .order("event_date", { ascending: false }),
+      supabase
+        .from("gallery_photos")
+        .select("id,album_id,url,path,caption")
+        .order("created_at", { ascending: false }),
     ]);
     if (settingsResult.data) setSettings(settingsResult.data);
     setPosts(postsResult.data ?? []);
     setAlbums(albumsResult.data ?? []);
+    setPhotos(photosResult.data ?? []);
   }
 
   useEffect(() => {
@@ -157,86 +178,169 @@ export function AdminContentModule() {
 
   async function savePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setBusy("post");
     setNotice("");
-    const data = new FormData(event.currentTarget);
+    const data = new FormData(form);
     const title = String(data.get("title") ?? "").trim();
     const coverFile = data.get("cover") as File | null;
-    let coverUrl: string | null = null;
-    if (coverFile && coverFile.size > 0) {
-      const fileError = checkFile(coverFile, false);
-      if (fileError) {
-        setNotice(fileError);
-        setBusy("");
-        return;
+    const published = data.get("published") === "on";
+    let coverUrl = editingPost?.cover_url ?? null;
+    let uploadedPath: string | null = null;
+    try {
+      if (coverFile && coverFile.size > 0) {
+        const fileError = checkFile(coverFile, false);
+        if (fileError) throw new Error(fileError);
+        const uploaded = await uploadPublic("posts", coverFile);
+        coverUrl = uploaded.url;
+        uploadedPath = uploaded.path;
       }
-      const uploaded = await uploadPublic("posts", coverFile);
-      coverUrl = uploaded.url;
-    }
-    const result = await supabase.from("posts").insert({
-      title,
-      slug: slugify(title),
-      excerpt: String(data.get("excerpt") ?? ""),
-      content: String(data.get("content") ?? ""),
-      cover_url: coverUrl,
-      published: data.get("published") === "on",
-      published_at: new Date().toISOString(),
-    });
-    setNotice(
-      result.error
-        ? messageError(result.error, "Berita gagal disimpan")
-        : "Berita berhasil dipublikasikan",
-    );
-    setBusy("");
-    if (!result.error) {
-      event.currentTarget.reset();
+      const values = {
+        title,
+        slug: slugify(title),
+        excerpt: String(data.get("excerpt") ?? ""),
+        content: String(data.get("content") ?? ""),
+        cover_url: coverUrl,
+        published,
+        published_at: published ? editingPost?.published_at ?? new Date().toISOString() : null,
+      };
+      const result = editingPost
+        ? await supabase.from("posts").update(values).eq("id", editingPost.id)
+        : await supabase.from("posts").insert(values);
+      if (result.error) throw result.error;
+      setNotice(published ? "Berita berhasil dipublikasikan" : "Draf berita berhasil disimpan");
+      setEditingPost(null);
+      form.reset();
       await load();
+    } catch (error) {
+      if (uploadedPath) await supabase.storage.from("public-media").remove([uploadedPath]);
+      setNotice(messageError(error, "Berita gagal disimpan"));
+    } finally {
+      setBusy("");
     }
   }
 
   async function deletePost(id: string) {
     setBusy(id);
-    await supabase.from("posts").delete().eq("id", id);
-    await load();
+    const { error } = await supabase.from("posts").delete().eq("id", id);
+    if (error) {
+      setNotice(messageError(error, "Berita gagal dihapus"));
+    } else {
+      setNotice("Berita berhasil dihapus");
+      const post = posts.find((item) => item.id === id);
+      const path = post?.cover_url?.startsWith("/api/public/media/")
+        ? post.cover_url.slice("/api/public/media/".length)
+        : null;
+      if (path) await supabase.storage.from("public-media").remove([path]);
+      await load();
+    }
     setBusy("");
+  }
+
+  async function togglePostPublished(post: (typeof posts)[number]) {
+    setBusy(post.id);
+    const published = !post.published;
+    const { error } = await supabase
+      .from("posts")
+      .update({
+        published,
+        published_at: published ? post.published_at ?? new Date().toISOString() : null,
+      })
+      .eq("id", post.id);
+    setNotice(
+      error
+        ? messageError(error, "Status berita gagal diperbarui")
+        : published
+          ? "Berita berhasil dipublikasikan"
+          : "Berita dikembalikan menjadi draf",
+    );
+    setBusy("");
+    if (!error) await load();
   }
 
   async function saveAlbum(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setBusy("album");
     setNotice("");
-    const data = new FormData(event.currentTarget);
+    const data = new FormData(form);
     const coverFile = data.get("cover") as File | null;
-    let coverUrl: string | null = null;
-    if (coverFile && coverFile.size > 0) {
-      const fileError = checkFile(coverFile, false);
-      if (fileError) {
-        setNotice(fileError);
-        setBusy("");
-        return;
+    let coverUrl = editingAlbum?.cover_url ?? null;
+    let uploadedPath: string | null = null;
+    try {
+      if (coverFile && coverFile.size > 0) {
+        const fileError = checkFile(coverFile, false);
+        if (fileError) throw new Error(fileError);
+        const uploaded = await uploadPublic("albums", coverFile);
+        coverUrl = uploaded.url;
+        uploadedPath = uploaded.path;
       }
-      coverUrl = (await uploadPublic("albums", coverFile)).url;
+      const values = {
+        title: String(data.get("title") ?? ""),
+        description: String(data.get("description") ?? ""),
+        event_date: String(data.get("event_date") ?? ""),
+        cover_url: coverUrl,
+      };
+      const result = editingAlbum
+        ? await supabase.from("gallery_albums").update(values).eq("id", editingAlbum.id)
+        : await supabase.from("gallery_albums").insert(values);
+      if (result.error) throw result.error;
+      setNotice(editingAlbum ? "Album berhasil diperbarui" : "Album dokumentasi berhasil dibuat");
+      setEditingAlbum(null);
+      form.reset();
+      await load();
+    } catch (error) {
+      if (uploadedPath) await supabase.storage.from("public-media").remove([uploadedPath]);
+      setNotice(messageError(error, "Album gagal disimpan"));
+    } finally {
+      setBusy("");
     }
-    const result = await supabase.from("gallery_albums").insert({
-      title: String(data.get("title") ?? ""),
-      description: String(data.get("description") ?? ""),
-      event_date: String(data.get("event_date") ?? ""),
-      cover_url: coverUrl,
-    });
-    setNotice(
-      result.error
-        ? messageError(result.error, "Album gagal dibuat")
-        : "Album dokumentasi berhasil dibuat",
-    );
-    setBusy("");
-    if (!result.error) {
-      event.currentTarget.reset();
+  }
+
+  async function deleteAlbum(id: string) {
+    if (!window.confirm("Hapus album beserta semua fotonya?")) return;
+    setBusy(id);
+    const albumPhotos = photos.filter((photo) => photo.album_id === id);
+    const { error } = await supabase.from("gallery_albums").delete().eq("id", id);
+    if (error) {
+      setNotice(messageError(error, "Album gagal dihapus"));
+    } else {
+      const album = albums.find((item) => item.id === id);
+      const coverPath = album?.cover_url?.startsWith("/api/public/media/")
+        ? album.cover_url.slice("/api/public/media/".length)
+        : null;
+      const paths = [
+        ...albumPhotos.flatMap((photo) => photo.path ? [photo.path] : []),
+        ...(coverPath ? [coverPath] : []),
+      ];
+      if (paths.length) await supabase.storage.from("public-media").remove(paths);
+      setNotice("Album dan foto berhasil dihapus");
+      if (selectedAlbumId === id) setSelectedAlbumId("");
       await load();
     }
+    setBusy("");
+  }
+
+  async function deletePhoto(photo: (typeof photos)[number]) {
+    if (!window.confirm("Hapus foto ini dari album?")) return;
+    const { error } = await supabase.from("gallery_photos").delete().eq("id", photo.id);
+    if (error) {
+      setNotice(messageError(error, "Foto gagal dihapus"));
+      return;
+    }
+    if (photo.path) {
+      const { error: storageError } = await supabase.storage.from("public-media").remove([photo.path]);
+      if (storageError) setNotice("Foto dihapus dari album, tetapi berkas media gagal dibersihkan.");
+      else setNotice("Foto berhasil dihapus");
+    } else {
+      setNotice("Foto berhasil dihapus");
+    }
+    await load();
   }
 
   async function savePhotos(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     if (!selectedAlbumId) {
       setNotice("Pilih album dokumentasi terlebih dahulu.");
       return;
@@ -251,21 +355,31 @@ export function AdminContentModule() {
       setBusy("");
       return;
     }
-    for (const file of files) {
-      const fileError = checkFile(file, false);
-      if (fileError) {
-        setNotice(fileError);
-        setBusy("");
-        return;
+    let pendingPath: string | null = null;
+    try {
+      for (const file of files) {
+        const fileError = checkFile(file, false);
+        if (fileError) throw new Error(fileError);
+        const uploaded = await uploadPublic(`gallery/${selectedAlbumId}`, file);
+        pendingPath = uploaded.path;
+        const { error } = await supabase
+          .from("gallery_photos")
+          .insert({ album_id: selectedAlbumId, url: uploaded.url, path: uploaded.path, caption: "" });
+        if (error) throw error;
+        pendingPath = null;
       }
-      const uploaded = await uploadPublic(`gallery/${selectedAlbumId}`, file);
-      await supabase
-        .from("gallery_photos")
-        .insert({ album_id: selectedAlbumId, url: uploaded.url, path: uploaded.path, caption: "" });
+      setNotice(`${files.length} foto berhasil ditambahkan ke album.`);
+      form.reset();
+      await load();
+    } catch (error) {
+      if (pendingPath) {
+        await supabase.from("gallery_photos").delete().eq("path", pendingPath);
+        await supabase.storage.from("public-media").remove([pendingPath]);
+      }
+      setNotice(messageError(error, "Foto gagal diunggah atau disimpan"));
+    } finally {
+      setBusy("");
     }
-    setNotice(`${files.length} foto berhasil ditambahkan ke album.`);
-    setBusy("");
-    event.currentTarget.reset();
   }
 
   return (
@@ -415,25 +529,30 @@ export function AdminContentModule() {
           <CardTitle>Berita</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-6 lg:grid-cols-[1fr_1fr]">
-          <form onSubmit={savePost} className="grid gap-3">
+          <form key={editingPost?.id ?? "new-post"} onSubmit={savePost} className="grid gap-3">
             <Field label="Judul" htmlFor="post_title">
-              <Input id="post_title" name="title" required />
+              <Input id="post_title" name="title" defaultValue={editingPost?.title} required />
             </Field>
             <Field label="Ringkasan" htmlFor="post_excerpt">
-              <Textarea id="post_excerpt" name="excerpt" required />
+              <Textarea id="post_excerpt" name="excerpt" defaultValue={editingPost?.excerpt} required />
             </Field>
             <Field label="Isi berita" htmlFor="post_content">
-              <Textarea id="post_content" name="content" rows={8} required />
+              <Textarea id="post_content" name="content" defaultValue={editingPost?.content} rows={8} required />
             </Field>
             <Field label="Sampul berita" htmlFor="post_cover">
               <Input id="post_cover" name="cover" type="file" accept="image/*" />
             </Field>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="published" defaultChecked /> Publikasikan
+              <input type="checkbox" name="published" defaultChecked={editingPost?.published ?? true} /> Publikasikan
             </label>
             <Button type="submit" disabled={busy === "post"}>
-              Tambah berita
+              {busy === "post" ? "Menyimpan..." : editingPost ? "Simpan perubahan" : "Tambah berita"}
             </Button>
+            {editingPost ? (
+              <Button type="button" variant="outline" onClick={() => setEditingPost(null)}>
+                Batal ubah
+              </Button>
+            ) : null}
           </form>
           <div className="grid gap-3 content-start">
             {posts.map((post) => (
@@ -444,17 +563,32 @@ export function AdminContentModule() {
                 <div>
                   <p className="font-semibold">{post.title}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {post.published ? "Dipublikasi" : "Draft"}
+                    {post.published ? "Dipublikasi" : "Draf"}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy === post.id}
-                  onClick={() => void deletePost(post.id)}
-                >
-                  Hapus
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setEditingPost(post)}>
+                    Ubah
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === post.id}
+                    onClick={() => void togglePostPublished(post)}
+                  >
+                    {post.published ? "Jadikan draft" : "Terbitkan"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === post.id}
+                    onClick={() => {
+                      if (window.confirm(`Hapus berita “${post.title}”?`)) void deletePost(post.id);
+                    }}
+                  >
+                    Hapus
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
@@ -467,24 +601,30 @@ export function AdminContentModule() {
         </CardHeader>
         <CardContent>
           <form
+            key={editingAlbum?.id ?? "new-album"}
             onSubmit={saveAlbum}
             className="grid gap-3 sm:grid-cols-[1fr_1fr_180px_auto] sm:items-end"
           >
             <Field label="Judul album" htmlFor="album_title">
-              <Input id="album_title" name="title" required />
+              <Input id="album_title" name="title" defaultValue={editingAlbum?.title} required />
             </Field>
             <Field label="Deskripsi" htmlFor="album_description">
-              <Input id="album_description" name="description" />
+              <Input id="album_description" name="description" defaultValue={editingAlbum?.description} />
             </Field>
             <Field label="Tanggal" htmlFor="album_date">
-              <Input id="album_date" name="event_date" type="date" required />
+              <Input id="album_date" name="event_date" type="date" defaultValue={editingAlbum?.event_date} required />
             </Field>
             <Field label="Sampul album" htmlFor="album_cover">
               <Input id="album_cover" name="cover" type="file" accept="image/*" />
             </Field>
             <Button type="submit" disabled={busy === "album"}>
-              Tambah
+              {busy === "album" ? "Menyimpan..." : editingAlbum ? "Simpan perubahan" : "Tambah"}
             </Button>
+            {editingAlbum ? (
+              <Button type="button" variant="outline" onClick={() => setEditingAlbum(null)}>
+                Batal ubah
+              </Button>
+            ) : null}
           </form>
           <form
             onSubmit={savePhotos}
@@ -514,12 +654,47 @@ export function AdminContentModule() {
           </form>
           <div className="mt-4 grid gap-2">
             {albums.map((album) => (
-              <div key={album.id} className="rounded-md border p-3 text-sm">
-                <strong>{album.title}</strong>
-                <span className="ml-2 text-muted-foreground">{album.event_date}</span>
+              <div key={album.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 text-sm">
+                <button type="button" className="text-left" onClick={() => setSelectedAlbumId(album.id)}>
+                  <strong>{album.title}</strong>
+                  <span className="ml-2 text-muted-foreground">{album.event_date}</span>
+                </button>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setEditingAlbum(album)}>Ubah</Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === album.id}
+                    onClick={() => void deleteAlbum(album.id)}
+                  >
+                    Hapus
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
+          {selectedAlbumId ? (
+            <div className="mt-5 border-t pt-4">
+              <h3 className="font-semibold">
+                Foto: {albums.find((album) => album.id === selectedAlbumId)?.title ?? "Album"}
+              </h3>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {photos.filter((photo) => photo.album_id === selectedAlbumId).map((photo) => (
+                  <div key={photo.id} className="overflow-hidden rounded-sm border">
+                    <img src={photo.url} alt={photo.caption || "Foto dokumentasi"} className="aspect-[4/3] w-full object-cover" />
+                    <div className="p-2">
+                      <Button size="sm" variant="outline" onClick={() => void deletePhoto(photo)}>
+                        Hapus foto
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                {photos.filter((photo) => photo.album_id === selectedAlbumId).length === 0 ? (
+                  <p className="col-span-full text-sm text-muted-foreground">Belum ada foto di album ini.</p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
       {notice ? (
@@ -566,10 +741,17 @@ export function PlayerAdminModule() {
   const [relations, setRelations] = useState<
     Array<{ id: string; parent_id: string; player_id: string }>
   >([]);
+  const [coachAssignments, setCoachAssignments] = useState<
+    Array<{ id: string; coach_id: string; age_group_id: string }>
+  >([]);
+  const [selectedCoachId, setSelectedCoachId] = useState("");
+  const [selectedCoachGroupId, setSelectedCoachGroupId] = useState("");
+  const [selectedParentId, setSelectedParentId] = useState("");
+  const [selectedPlayerId, setSelectedPlayerId] = useState("");
   const [notice, setNotice] = useState("");
 
   async function load() {
-    const [groupResult, playerResult, profileResult, relationResult, roleResult] =
+    const [groupResult, playerResult, profileResult, relationResult, roleResult, coachGroupResult] =
       await Promise.all([
         supabase.from("age_groups").select("id,name,description").order("sort_order"),
         supabase
@@ -581,6 +763,7 @@ export function PlayerAdminModule() {
         supabase.from("profiles").select("id,full_name,email,phone").eq("status", "active"),
         supabase.from("parent_players").select("id,parent_id,player_id"),
         supabase.from("user_roles").select("user_id,role"),
+        supabase.from("coach_groups").select("id,coach_id,age_group_id"),
       ]);
     const playerRows = playerResult.data ?? [];
     setGroups(groupResult.data ?? []);
@@ -605,6 +788,7 @@ export function PlayerAdminModule() {
     setCoaches(profiles.filter((profile) => coachIds.has(profile.id)));
     setParents(profiles.filter((profile) => parentIds.has(profile.id)));
     setRelations(relationResult.data ?? []);
+    setCoachAssignments(coachGroupResult.data ?? []);
   }
 
   useEffect(() => {
@@ -795,7 +979,12 @@ export function PlayerAdminModule() {
   }
 
   async function removeRelation(id: string) {
-    await supabase.from("parent_players").delete().eq("id", id);
+    const { error } = await supabase.from("parent_players").delete().eq("id", id);
+    if (error) {
+      setNotice(messageError(error, "Tautan orang tua gagal diputuskan"));
+      return;
+    }
+    setNotice("Tautan orang tua berhasil diputuskan");
     await load();
   }
 
@@ -812,6 +1001,17 @@ export function PlayerAdminModule() {
         ? messageError(result.error, "Penugasan pelatih gagal")
         : "Pelatih ditugaskan ke kelompok umur",
     );
+    if (!result.error) await load();
+  }
+
+  async function removeCoachAssignment(id: string) {
+    const { error } = await supabase.from("coach_groups").delete().eq("id", id);
+    if (error) {
+      setNotice(messageError(error, "Penugasan pelatih gagal dihapus"));
+      return;
+    }
+    setNotice("Penugasan pelatih berhasil dihapus");
+    await load();
   }
 
   const parentById = new Map(parents.map((parent) => [parent.id, parent]));
@@ -1182,6 +1382,8 @@ export function PlayerAdminModule() {
           <div className="grid gap-3 sm:grid-cols-2">
             <select
               id="coach"
+              value={selectedCoachId}
+              onChange={(event) => setSelectedCoachId(event.target.value)}
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="">Pilih pelatih</option>
@@ -1193,6 +1395,8 @@ export function PlayerAdminModule() {
             </select>
             <select
               id="coach_group"
+              value={selectedCoachGroupId}
+              onChange={(event) => setSelectedCoachGroupId(event.target.value)}
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="">Pilih kelompok umur</option>
@@ -1204,14 +1408,35 @@ export function PlayerAdminModule() {
             </select>
             <Button
               type="button"
-              onClick={() => {
-                const coach = (document.getElementById("coach") as HTMLSelectElement).value;
-                const group = (document.getElementById("coach_group") as HTMLSelectElement).value;
-                void assignCoach(coach, group);
-              }}
+              disabled={!selectedCoachId || !selectedCoachGroupId}
+              onClick={() => void assignCoach(selectedCoachId, selectedCoachGroupId)}
             >
               Tugaskan
             </Button>
+          </div>
+          <div className="mt-4 grid gap-2">
+            {coachAssignments.map((assignment) => (
+              <div
+                key={assignment.id}
+                className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
+              >
+                <span>
+                  {coaches.find((coach) => coach.id === assignment.coach_id)?.full_name ?? "Pelatih"}
+                  {" - "}
+                  {groups.find((group) => group.id === assignment.age_group_id)?.name ?? "Kelompok umur"}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void removeCoachAssignment(assignment.id)}
+                >
+                  Hapus penugasan
+                </Button>
+              </div>
+            ))}
+            {coachAssignments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Belum ada penugasan pelatih.</p>
+            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -1224,6 +1449,8 @@ export function PlayerAdminModule() {
           <div className="grid gap-3 sm:grid-cols-2">
             <select
               id="parent"
+              value={selectedParentId}
+              onChange={(event) => setSelectedParentId(event.target.value)}
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="">Pilih orang tua</option>
@@ -1235,6 +1462,8 @@ export function PlayerAdminModule() {
             </select>
             <select
               id="child"
+              value={selectedPlayerId}
+              onChange={(event) => setSelectedPlayerId(event.target.value)}
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="">Pilih pemain</option>
@@ -1246,11 +1475,8 @@ export function PlayerAdminModule() {
             </select>
             <Button
               type="button"
-              onClick={() => {
-                const parentId = (document.getElementById("parent") as HTMLSelectElement).value;
-                const playerId = (document.getElementById("child") as HTMLSelectElement).value;
-                void assignParent(parentId, playerId);
-              }}
+              disabled={!selectedParentId || !selectedPlayerId}
+              onClick={() => void assignParent(selectedParentId, selectedPlayerId)}
             >
               Tautkan
             </Button>
@@ -1340,8 +1566,10 @@ export function TrainingModule({ admin }: { admin: boolean }) {
   }
 
   async function remove(id: string) {
-    await supabase.from("training_sessions").delete().eq("id", id);
-    await load();
+    if (!window.confirm("Hapus jadwal latihan ini?")) return;
+    const { error } = await supabase.from("training_sessions").delete().eq("id", id);
+    setNotice(error ? messageError(error, "Jadwal gagal dihapus") : "Jadwal berhasil dihapus");
+    if (!error) await load();
   }
 
   return (
@@ -1437,6 +1665,8 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
     Record<string, { status: "hadir" | "izin" | "sakit" | "alpa"; note: string }>
   >({});
   const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attendanceLoadError, setAttendanceLoadError] = useState("");
 
   useEffect(() => {
     void (async () => {
@@ -1452,6 +1682,8 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
           .order("full_name"),
         supabase.from("age_groups").select("id,name").order("sort_order"),
       ]);
+      const error = sessionResult.error ?? playerResult.error ?? groupResult.error;
+      setLoadError(error ? messageError(error, "Data absensi gagal dimuat") : "");
       setSessions(sessionResult.data ?? []);
       setPlayers(playerResult.data ?? []);
       setGroups(groupResult.data ?? []);
@@ -1465,6 +1697,9 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
       .select("player_id,status,note")
       .eq("session_id", sessionId)
       .then((result) => {
+        setAttendanceLoadError(
+          result.error ? messageError(result.error, "Riwayat absensi gagal dimuat") : "",
+        );
         const restored: Record<
           string,
           { status: "hadir" | "izin" | "sakit" | "alpa"; note: string }
@@ -1504,6 +1739,16 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
     );
   }
 
+  function markAllPresent() {
+    setStatuses((current) => {
+      const next = { ...current };
+      for (const player of visiblePlayers) {
+        next[player.id] = { status: "hadir", note: current[player.id]?.note ?? "" };
+      }
+      return next;
+    });
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -1513,6 +1758,7 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
         </CardTitle>
       </CardHeader>
       <CardContent>
+        {loadError ? <p className="mb-4 text-sm text-destructive">{loadError}</p> : null}
         <Field label="Sesi latihan" htmlFor="attendance_session">
           <select
             id="attendance_session"
@@ -1578,10 +1824,18 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
             ))}
           </div>
         )}
+        {attendanceLoadError ? (
+          <p className="mt-3 text-sm text-destructive">{attendanceLoadError}</p>
+        ) : null}
         {visiblePlayers.length > 0 ? (
-          <Button className="mt-4" onClick={() => void saveAttendance()}>
-            {admin ? "Simpan absensi" : "Simpan absensi"}
-          </Button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={markAllPresent}>
+              Tandai semua hadir
+            </Button>
+            <Button onClick={() => void saveAttendance()}>
+              {admin ? "Simpan absensi" : "Simpan absensi"}
+            </Button>
+          </div>
         ) : null}
         {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
       </CardContent>
@@ -1591,6 +1845,20 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
 
 export function AssessmentModule() {
   const [players, setPlayers] = useState<Array<{ id: string; full_name: string }>>([]);
+  const [assessments, setAssessments] = useState<
+    Array<{
+      id: string;
+      player_id: string;
+      period: string;
+      teknik: number;
+      fisik: number;
+      taktik: number;
+      sikap: number;
+      note: string;
+    }>
+  >([]);
+  const [editingId, setEditingId] = useState("");
+  const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     player_id: "",
     period: "Semester 1 2026",
@@ -1601,18 +1869,35 @@ export function AssessmentModule() {
     note: "",
   });
   const [notice, setNotice] = useState("");
+
+  async function loadAssessments() {
+    const result = await supabase
+      .from("assessments")
+      .select("id,player_id,period,teknik,fisik,taktik,sikap,note")
+      .order("created_at", { ascending: false });
+    if (result.error) {
+      setNotice(messageError(result.error, "Daftar rapor gagal dimuat"));
+      return;
+    }
+    setAssessments(result.data ?? []);
+  }
+
   useEffect(() => {
-    void supabase
-      .from("players")
-      .select("id,full_name")
-      .eq("status", "aktif")
-      .order("full_name")
-      .then((result) => setPlayers(result.data ?? []));
+    void Promise.all([
+      supabase
+        .from("players")
+        .select("id,full_name")
+        .eq("status", "aktif")
+        .order("full_name")
+        .then((result) => setPlayers(result.data ?? [])),
+      loadAssessments(),
+    ]);
   }, []);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = await supabase.from("assessments").insert({
+    setBusy(true);
+    const values = {
       player_id: form.player_id,
       period: form.period,
       teknik: form.teknik,
@@ -1620,13 +1905,47 @@ export function AssessmentModule() {
       taktik: form.taktik,
       sikap: form.sikap,
       note: form.note,
-    });
+    };
+    const result = editingId
+      ? await supabase.from("assessments").update(values).eq("id", editingId)
+      : await supabase.from("assessments").insert(values);
     setNotice(
       result.error
         ? messageError(result.error, "Rapor gagal disimpan")
-        : "Rapor perkembangan tersimpan",
+        : editingId
+          ? "Rapor berhasil diperbarui"
+          : "Rapor perkembangan tersimpan",
     );
+    setBusy(false);
+    if (!result.error) {
+      setForm({ player_id: "", period: "Semester 1 2026", teknik: 70, fisik: 70, taktik: 70, sikap: 70, note: "" });
+      setEditingId("");
+      await loadAssessments();
+    }
   }
+
+  async function removeAssessment(id: string) {
+    setBusy(true);
+    const { error } = await supabase.from("assessments").delete().eq("id", id);
+    setNotice(error ? messageError(error, "Rapor gagal dihapus") : "Rapor berhasil dihapus");
+    setBusy(false);
+    if (!error) await loadAssessments();
+  }
+
+  const assessmentColumns: DataTableColumn<(typeof assessments)[number]>[] = [
+    {
+      id: "player",
+      header: "Pemain",
+      cell: (assessment) => players.find((player) => player.id === assessment.player_id)?.full_name ?? "Pemain",
+      sortValue: (assessment) => players.find((player) => player.id === assessment.player_id)?.full_name ?? "",
+    },
+    { id: "period", header: "Periode", cell: (assessment) => assessment.period, sortValue: (assessment) => assessment.period },
+    {
+      id: "scores",
+      header: "Nilai",
+      cell: (assessment) => `Teknik ${assessment.teknik} · Fisik ${assessment.fisik} · Taktik ${assessment.taktik} · Sikap ${assessment.sikap}`,
+    },
+  ];
 
   return (
     <Card>
@@ -1689,12 +2008,74 @@ export function AssessmentModule() {
             </Field>
           </div>
           <div className="sm:col-span-2">
-            <Button type="submit" disabled={!form.player_id}>
-              Simpan rapor
+            <Button type="submit" disabled={!form.player_id || busy}>
+              {busy ? "Menyimpan..." : editingId ? "Simpan perubahan" : "Simpan rapor"}
             </Button>
+            {editingId ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setEditingId("");
+                  setForm({ player_id: "", period: "Semester 1 2026", teknik: 70, fisik: 70, taktik: 70, sikap: 70, note: "" });
+                }}
+              >
+                Batal ubah
+              </Button>
+            ) : null}
           </div>
         </form>
         {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
+        <div className="mt-6">
+          <DataTable
+            rows={assessments}
+            rowKey={(assessment) => assessment.id}
+            columns={assessmentColumns}
+            rowSearchText={(assessment) => `${assessment.period} ${assessment.note} ${players.find((player) => player.id === assessment.player_id)?.full_name ?? ""}`}
+            searchPlaceholder="Cari pemain atau periode rapor"
+            primaryActions={(assessment) => [
+              {
+                label: "Ubah",
+                disabled: busy,
+                onSelect: () => {
+                  setEditingId(assessment.id);
+                  setForm({
+                    player_id: assessment.player_id,
+                    period: assessment.period,
+                    teknik: assessment.teknik,
+                    fisik: assessment.fisik,
+                    taktik: assessment.taktik,
+                    sikap: assessment.sikap,
+                    note: assessment.note,
+                  });
+                },
+              },
+            ]}
+            actions={(assessment) => [
+              {
+                label: "Hapus rapor",
+                destructive: true,
+                disabled: busy,
+                confirm: {
+                  title: "Hapus rapor?",
+                  description: "Data rapor ini akan dihapus permanen.",
+                  confirmLabel: "Hapus rapor",
+                },
+                onSelect: () => void removeAssessment(assessment.id),
+              },
+            ]}
+            mobileCard={(assessment) => (
+              <div className="space-y-1 text-sm">
+                <p className="font-semibold">{players.find((player) => player.id === assessment.player_id)?.full_name ?? "Pemain"}</p>
+                <p>{assessment.period}</p>
+                <p className="text-muted-foreground">Teknik {assessment.teknik} · Fisik {assessment.fisik} · Taktik {assessment.taktik} · Sikap {assessment.sikap}</p>
+                {assessment.note ? <p>{assessment.note}</p> : null}
+              </div>
+            )}
+            emptyTitle="Belum ada rapor"
+            emptyDescription="Rapor yang disimpan akan muncul di daftar ini."
+          />
+        </div>
       </CardContent>
     </Card>
   );
@@ -1772,10 +2153,10 @@ export function PaymentGatewayModule() {
       va_prefix: config.va_prefix.trim(),
       callback_url:
         config.callback_url.trim() ||
-        (typeof window !== "undefined" ? `${window.location.origin}/api/payments/callback` : ""),
+        (typeof window !== "undefined" ? `${window.location.origin}/api/public/payments/callback` : ""),
       webhook_url:
         config.webhook_url.trim() ||
-        (typeof window !== "undefined" ? `${window.location.origin}/api/payments/webhook` : ""),
+        (typeof window !== "undefined" ? `${window.location.origin}/api/public/payments/webhook` : ""),
       updated_at: new Date().toISOString(),
     };
 
@@ -1817,7 +2198,7 @@ export function PaymentGatewayModule() {
     }
     setConnectionStatus("siap");
     setNotice(
-      "Konfigurasi dasar siap. Uji bayar dan webhook tetap membutuhkan koneksi penyedia serta Server Key di Lovable Secrets.",
+      "Konfigurasi dasar siap. Uji bayar dan webhook tetap membutuhkan koneksi penyedia serta rahasia server.",
     );
   }
 
@@ -1911,7 +2292,7 @@ export function PaymentGatewayModule() {
                   id="callback_url"
                   value={config.callback_url}
                   onChange={(event) => updateConfig("callback_url", event.target.value)}
-                  placeholder="https://domain-ssb/api/payments/callback"
+                  placeholder="https://domain-ssb/api/public/payments/callback"
                 />
               </Field>
               <Field label="URL webhook penyedia" htmlFor="webhook_url">
@@ -1919,7 +2300,7 @@ export function PaymentGatewayModule() {
                   id="webhook_url"
                   value={config.webhook_url}
                   onChange={(event) => updateConfig("webhook_url", event.target.value)}
-                  placeholder="https://domain-ssb/api/payments/webhook"
+                  placeholder="https://domain-ssb/api/public/payments/webhook"
                 />
               </Field>
             </div>
@@ -1998,8 +2379,8 @@ export function PaymentGatewayModule() {
 
             <div className="rounded-md border border-border bg-muted p-4 text-sm text-foreground">
               Rahasia penyedia seperti Server Key, API Secret, atau Webhook Secret tidak boleh
-              dimasukkan ke modul ini. Simpan di Lovable Secrets dan hubungkan Edge Function
-              pembayaran terpisah.
+              dimasukkan ke modul ini. Simpan sebagai rahasia server dan hubungkan melalui Server
+              Function atau route publik TanStack Start.
             </div>
 
             <div className="flex flex-wrap gap-3">
@@ -2045,6 +2426,7 @@ export function FeeAdminModule() {
   >([]);
   const [monthlyFee, setMonthlyFee] = useState(0);
   const [notice, setNotice] = useState("");
+  const [invoiceStatusFilter, setInvoiceStatusFilter] = useState("all");
 
   async function load() {
     const [playerResult, invoiceResult, settingsResult] = await Promise.all([
@@ -2096,6 +2478,38 @@ export function FeeAdminModule() {
     await load();
   }
 
+  async function openInvoiceProof(path: string | null) {
+    if (!path) return;
+    const url = await signedUrl(path);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  const invoiceColumns: DataTableColumn<(typeof invoices)[number]>[] = [
+    {
+      id: "player",
+      header: "Pemain",
+      cell: (invoice) => players.find((player) => player.id === invoice.player_id)?.full_name ?? "Pemain",
+      sortValue: (invoice) => players.find((player) => player.id === invoice.player_id)?.full_name ?? "",
+    },
+    { id: "period", header: "Periode", cell: (invoice) => bulan(invoice.period), sortValue: (invoice) => invoice.period },
+    { id: "amount", header: "Nominal", cell: (invoice) => rupiah(invoice.amount), sortValue: (invoice) => invoice.amount },
+    {
+      id: "status",
+      header: "Status",
+      cell: (invoice) => FEE_STATUS_LABEL[invoice.status] ?? invoice.status,
+      sortValue: (invoice) => FEE_STATUS_LABEL[invoice.status] ?? invoice.status,
+    },
+    {
+      id: "proof_path",
+      header: "Bukti",
+      cell: (invoice) => invoice.proof_path ? (
+        <Button size="sm" variant="outline" onClick={() => void openInvoiceProof(invoice.proof_path)}>
+          Lihat bukti
+        </Button>
+      ) : "-",
+    },
+  ];
+
   return (
     <div className="grid gap-6">
       <Card>
@@ -2123,56 +2537,56 @@ export function FeeAdminModule() {
           <CardTitle>Verifikasi pembayaran</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-3">
-            {invoices.map((invoice) => (
-              <div
-                key={invoice.id}
-                className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <p className="font-semibold">
-                    {players.find((player) => player.id === invoice.player_id)?.full_name ??
-                      "Pemain"}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {bulan(invoice.period)} · {rupiah(invoice.amount)} · {invoice.status}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {invoice.proof_path ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      type="button"
-                      onClick={async () => {
-                        const proofPath = invoice.proof_path;
-                        if (!proofPath) return;
-                        const url = await signedUrl(proofPath);
-                        if (url) window.open(url, "_blank", "noopener,noreferrer");
-                      }}
-                    >
-                      Lihat bukti
-                    </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    disabled={invoice.status === "lunas"}
-                    onClick={() => void verify(invoice.id, "lunas")}
-                  >
-                    Tandai lunas
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={invoice.status === "belum_bayar"}
-                    onClick={() => void verify(invoice.id, "belum_bayar")}
-                  >
-                    Batalkan
-                  </Button>
-                </div>
+          <DataTable
+            rows={invoices}
+            rowKey={(invoice) => invoice.id}
+            columns={invoiceColumns}
+            rowSearchText={(invoice) => `${players.find((player) => player.id === invoice.player_id)?.full_name ?? ""} ${invoice.period} ${invoice.status}`}
+            searchPlaceholder="Cari pemain atau periode tagihan"
+            filters={[
+              {
+                id: "status",
+                label: "Status tagihan",
+                value: invoiceStatusFilter,
+                onChange: setInvoiceStatusFilter,
+                options: [
+                  { value: "all", label: "Semua status" },
+                  { value: "belum_bayar", label: "Belum bayar" },
+                  { value: "menunggu_verifikasi", label: "Menunggu verifikasi" },
+                  { value: "lunas", label: "Lunas" },
+                ],
+              },
+            ]}
+            primaryActions={(invoice) => [
+              {
+                label: "Tandai lunas",
+                disabled: invoice.status === "lunas",
+                onSelect: () => void verify(invoice.id, "lunas"),
+              },
+            ]}
+            actions={(invoice) => [
+              {
+                label: "Batalkan pembayaran",
+                disabled: invoice.status === "belum_bayar",
+                destructive: true,
+                confirm: {
+                  title: "Batalkan status pembayaran?",
+                  description: "Status tagihan akan dikembalikan menjadi belum bayar.",
+                  confirmLabel: "Batalkan pembayaran",
+                },
+                onSelect: () => void verify(invoice.id, "belum_bayar"),
+              },
+            ]}
+            mobileCard={(invoice) => (
+              <div className="space-y-1 text-sm">
+                <p className="font-semibold">{players.find((player) => player.id === invoice.player_id)?.full_name ?? "Pemain"}</p>
+                <p>{bulan(invoice.period)} · {rupiah(invoice.amount)}</p>
+                <p className="text-muted-foreground">{FEE_STATUS_LABEL[invoice.status] ?? invoice.status}</p>
               </div>
-            ))}
-          </div>
+            )}
+            emptyTitle="Belum ada tagihan"
+            emptyDescription="Tagihan yang dibuat akan muncul di tabel ini."
+          />
           {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
         </CardContent>
       </Card>
@@ -2181,6 +2595,7 @@ export function FeeAdminModule() {
 }
 
 export function ParentModule({ parentId }: { parentId: string }) {
+  const [bankInfo, setBankInfo] = useState("");
   const [data, setData] = useState<{
     children: Array<{ id: string; full_name: string; age_group_id: string | null }>;
     groups: Array<{ id: string; name: string }>;
@@ -2241,10 +2656,12 @@ export function ParentModule({ parentId }: { parentId: string }) {
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
-    const relation = await supabase
-      .from("parent_players")
-      .select("player_id")
-      .eq("parent_id", parentId);
+    const [relation, settings] = await Promise.all([
+      supabase.from("parent_players").select("player_id").eq("parent_id", parentId),
+      supabase.from("site_settings").select("bank_info").eq("id", true).maybeSingle(),
+    ]);
+    setBankInfo(settings.data?.bank_info ?? "");
+    if (relation.error) setNotice(messageError(relation.error, "Data anak gagal dimuat"));
     const ids = (relation.data ?? []).map((row) => row.player_id);
     if (ids.length === 0) {
       setData({
@@ -2329,17 +2746,24 @@ export function ParentModule({ parentId }: { parentId: string }) {
       setNotice(fileError);
       return;
     }
-    const path = await uploadPrivate(`fees/${invoiceId}`, "bukti", file);
-    const { data, error } = await supabase.rpc("submit_fee_proof", {
-      _invoice_id: invoiceId,
-      _path: path,
-    });
-    setNotice(
-      error || data !== true
-        ? "Bukti pembayaran gagal dikirim"
-        : "Bukti pembayaran dikirim untuk diverifikasi",
-    );
-    await load();
+    let path: string | null = null;
+    try {
+      path = await uploadPrivate(`fees/${invoiceId}`, "bukti", file);
+      const { data, error } = await supabase.rpc("submit_fee_proof", {
+        _invoice_id: invoiceId,
+        _path: path,
+      });
+      if (error || data !== true) {
+        await cleanupFeeProof({ data: { invoiceId, path } });
+        setNotice("Bukti pembayaran gagal dikirim");
+      } else {
+        setNotice("Bukti pembayaran dikirim untuk diverifikasi");
+      }
+      await load();
+    } catch (error) {
+      if (path) await cleanupFeeProof({ data: { invoiceId, path } });
+      setNotice(messageError(error, "Bukti pembayaran gagal dikirim"));
+    }
   }
 
   return (
@@ -2352,13 +2776,19 @@ export function ParentModule({ parentId }: { parentId: string }) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-wrap gap-2">
-            {data.children.map((child) => (
-              <span key={child.id} className="rounded-md border px-3 py-2 text-sm">
-                {child.full_name}
-              </span>
-            ))}
-          </div>
+          {data.children.length ? (
+            <div className="flex flex-wrap gap-2">
+              {data.children.map((child) => (
+                <span key={child.id} className="rounded-md border px-3 py-2 text-sm">
+                  {child.full_name}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Belum ada pemain yang tertaut ke akun ini. Hubungi admin untuk menautkan data anak.
+            </p>
+          )}
         </CardContent>
       </Card>
       <Card>
@@ -2461,12 +2891,24 @@ export function ParentModule({ parentId }: { parentId: string }) {
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <p className="mb-2 font-semibold">Absensi</p>
-              {data.attendance.map((row) => (
-                <p key={row.id} className="text-sm">
-                  {data.children.find((child) => child.id === row.player_id)?.full_name}:{" "}
-                  {row.status}
-                </p>
-              ))}
+              {data.children.map((child) => {
+                const summary = attendanceSummary(
+                  data.attendance
+                    .filter((row) => row.player_id === child.id)
+                    .map((row) => row.status),
+                );
+                return (
+                  <div key={child.id} className="mb-3 text-sm">
+                    <p className="font-medium">{child.full_name} · Kehadiran {summary.persenHadir}%</p>
+                    <p className="text-muted-foreground">
+                      {ATTENDANCE_LABEL.hadir} {summary.hadir}/{summary.total} · {ATTENDANCE_LABEL.izin} {summary.izin} · {ATTENDANCE_LABEL.sakit} {summary.sakit} · {ATTENDANCE_LABEL.alpa} {summary.alpa}
+                    </p>
+                  </div>
+                );
+              })}
+              {data.children.length > 0 && data.attendance.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Belum ada data absensi.</p>
+              ) : null}
             </div>
             <div>
               <p className="mb-2 font-semibold">Rapor</p>
@@ -2492,6 +2934,9 @@ export function ParentModule({ parentId }: { parentId: string }) {
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {bankInfo ? (
+            <p className="mb-4 rounded-md bg-muted p-4 text-sm whitespace-pre-line">{bankInfo}</p>
+          ) : null}
           <div className="grid gap-3">
             {data.invoices.map((invoice) => (
               <div
@@ -2503,7 +2948,7 @@ export function ParentModule({ parentId }: { parentId: string }) {
                     {data.children.find((child) => child.id === invoice.player_id)?.full_name}
                   </strong>
                   <p className="text-sm text-muted-foreground">
-                    {bulan(invoice.period)} · {rupiah(invoice.amount)} · {invoice.status}
+                    {bulan(invoice.period)} · {rupiah(invoice.amount)} · {FEE_STATUS_LABEL[invoice.status] ?? invoice.status}
                   </p>
                 </div>
                 {invoice.status !== "lunas" ? (

@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, CheckCircle2, Upload } from "lucide-react";
 import { SiteLayout, PageHero } from "@/components/site-layout";
+import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { settingsQuery } from "@/lib/site.queries";
 import { submitPpdb } from "@/lib/ppdb.functions";
+import { cleanupPpdbUpload } from "@/lib/files.functions";
 import { checkFile, uploadPrivate } from "@/lib/files";
 import { rupiah } from "@/lib/format";
 
@@ -64,12 +66,16 @@ function PpdbRegistration() {
     }
 
     setSubmitting(true);
+    const uploadedPaths: string[] = [];
     try {
       const photoPath = await uploadPrivate(`ppdb/${id}`, "pasfoto", photo);
+      uploadedPaths.push(photoPath);
       const documentPath = await uploadPrivate(`ppdb/${id}`, "dokumen", document);
+      uploadedPaths.push(documentPath);
       const proofPath = paymentMethod === "transfer" && proof?.size
         ? await uploadPrivate(`ppdb/${id}`, "bukti-transfer", proof)
         : null;
+      if (proofPath) uploadedPaths.push(proofPath);
 
       const result = await submitPpdb({
         data: {
@@ -92,12 +98,18 @@ function PpdbRegistration() {
       });
 
       if (!result.ok) {
+        await Promise.all(
+          uploadedPaths.map((path) => cleanupPpdbUpload({ data: { id, path } })),
+        );
         setError(result.error);
         return;
       }
       setSubmittedCode(result.reg_code);
       form.reset();
     } catch (uploadError) {
+      await Promise.all(
+        uploadedPaths.map((path) => cleanupPpdbUpload({ data: { id, path } })),
+      );
       setError(uploadError instanceof Error ? uploadError.message : "Pendaftaran gagal disimpan.");
     } finally {
       setSubmitting(false);
@@ -145,9 +157,9 @@ function PpdbRegistration() {
               <Card>
                 <CardHeader><p className="text-xs font-semibold uppercase text-primary">01 / Identitas</p><CardTitle>Data Calon Pemain</CardTitle></CardHeader>
                 <CardContent className="grid gap-5 sm:grid-cols-2">
-                  <Field name="child_name" label="Nama lengkap" required />
-                  <Field name="birth_place" label="Tempat lahir" required />
-                  <Field name="birth_date" label="Tanggal lahir" type="date" required />
+                  <Field label="Nama lengkap" htmlFor="child_name"><Input id="child_name" name="child_name" required /></Field>
+                  <Field label="Tempat lahir" htmlFor="birth_place"><Input id="birth_place" name="birth_place" required /></Field>
+                  <Field label="Tanggal lahir" htmlFor="birth_date"><Input id="birth_date" name="birth_date" type="date" required /></Field>
                   <div className="grid gap-2">
                     <Label htmlFor="gender">Jenis kelamin</Label>
                     <select id="gender" name="gender" required className="h-10 rounded-md border border-input bg-background px-3 text-sm">
@@ -155,8 +167,8 @@ function PpdbRegistration() {
                       <option value="P">Perempuan</option>
                     </select>
                   </div>
-                  <Field name="position" label="Posisi bermain" placeholder="Kiper, bek, gelandang, atau penyerang" />
-                  <Field name="school" label="Sekolah" />
+                  <Field label="Posisi bermain" htmlFor="position"><Input id="position" name="position" placeholder="Kiper, bek, gelandang, atau penyerang" /></Field>
+                  <Field label="Sekolah" htmlFor="school"><Input id="school" name="school" /></Field>
                   <div className="grid gap-2 sm:col-span-2"><Label htmlFor="address">Alamat lengkap</Label><Textarea id="address" name="address" required minLength={5} maxLength={300} /></div>
                   <div className="grid gap-2"><Label htmlFor="photo">Pasfoto</Label><Input id="photo" name="photo" type="file" accept="image/*" required /><p className="text-xs text-muted-foreground">Gambar, maksimal 5 MB.</p></div>
                   <div className="grid gap-2"><Label htmlFor="document">Akta kelahiran / KK</Label><Input id="document" name="document" type="file" accept="image/*,.pdf" required /><p className="text-xs text-muted-foreground">Gambar atau PDF, maksimal 5 MB.</p></div>
@@ -166,9 +178,9 @@ function PpdbRegistration() {
               <Card>
                 <CardHeader><p className="text-xs font-semibold uppercase text-primary">02 / Wali</p><CardTitle>Data Orang Tua</CardTitle></CardHeader>
                 <CardContent className="grid gap-5 sm:grid-cols-2">
-                  <Field name="parent_name" label="Nama orang tua/wali" required />
-                  <Field name="parent_email" label="Email" type="email" required />
-                  <div className="sm:col-span-2"><Field name="parent_phone" label="Nomor WhatsApp / telepon" required /></div>
+                  <Field label="Nama orang tua/wali" htmlFor="parent_name"><Input id="parent_name" name="parent_name" required /></Field>
+                  <Field label="Email" htmlFor="parent_email"><Input id="parent_email" name="parent_email" type="email" required /></Field>
+                  <div className="sm:col-span-2"><Field label="Nomor WhatsApp / telepon" htmlFor="parent_phone"><Input id="parent_phone" name="parent_phone" required /></Field></div>
                 </CardContent>
               </Card>
 
@@ -211,11 +223,3 @@ function PpdbRegistration() {
   );
 }
 
-function Field({ label, name, type = "text", required, placeholder }: { label: string; name: string; type?: string; required?: boolean; placeholder?: string }) {
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={name}>{label}</Label>
-      <Input id={name} name={name} type={type} required={required} placeholder={placeholder} />
-    </div>
-  );
-}

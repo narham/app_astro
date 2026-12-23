@@ -20,6 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
@@ -125,6 +126,8 @@ function AppWorkspace() {
       parent_email: string;
       payment_status: string;
       birth_date: string;
+      status: string;
+      admin_note: string;
       photo_path: string | null;
       document_path: string | null;
       payment_proof_path: string | null;
@@ -141,6 +144,8 @@ function AppWorkspace() {
   >({});
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
   const [applicationPaymentFilter, setApplicationPaymentFilter] = useState("all");
+  const [applicationStatusFilter, setApplicationStatusFilter] = useState("all");
+  const [applicationNotes, setApplicationNotes] = useState<Record<string, string>>({});
   const [tempPassword, setTempPassword] = useState("");
   const [ppdbNotice, setPpdbNotice] = useState("");
   const [ppdbTempPassword, setPpdbTempPassword] = useState("");
@@ -174,9 +179,8 @@ function AppWorkspace() {
       supabase
         .from("ppdb_applications")
         .select(
-          "id,reg_code,child_name,parent_name,parent_email,payment_status,birth_date,photo_path,document_path,payment_proof_path",
+          "id,reg_code,child_name,parent_name,parent_email,payment_status,birth_date,status,admin_note,photo_path,document_path,payment_proof_path",
         )
-        .eq("status", "baru")
         .order("created_at", { ascending: false }),
       supabase.from("age_groups").select("id,name").order("sort_order"),
       supabase.from("user_roles").select("user_id,role"),
@@ -189,6 +193,13 @@ function AppWorkspace() {
       players: playerCount.count ?? 0,
     });
     setApplications(applicationRows.data ?? []);
+    setApplicationNotes((current) => {
+      const next = { ...current };
+      for (const application of applicationRows.data ?? []) {
+        if (!(application.id in next)) next[application.id] = application.admin_note ?? "";
+      }
+      return next;
+    });
     setAgeGroups(groupRows.data ?? []);
     const roleMap = new Map<string, string[]>();
     for (const row of activeRoleRows.data ?? []) {
@@ -273,9 +284,16 @@ function AppWorkspace() {
 
   async function rejectAccount(id: string) {
     setBusyId(id);
-    await updateAccount({ data: { userId: id, status: "rejected", role: null } });
-    await loadAdminData();
-    setBusyId("");
+    setAccountNotice("");
+    try {
+      await updateAccount({ data: { userId: id, status: "rejected", role: null } });
+      setAccountNotice("Akun berhasil ditolak.");
+      await loadAdminData();
+    } catch (error) {
+      setAccountNotice(error instanceof Error ? error.message : "Akun gagal ditolak.");
+    } finally {
+      setBusyId("");
+    }
   }
 
   async function acceptApplication(id: string) {
@@ -285,7 +303,9 @@ function AppWorkspace() {
     setPpdbNotice("");
     setPpdbTempPassword("");
     try {
-      const result = await acceptPpdb({ data: { applicationId: id, ageGroupId } });
+      const result = await acceptPpdb({
+        data: { applicationId: id, ageGroupId, adminNote: applicationNotes[id] ?? "" },
+      });
       setPpdbTempPassword(result.tempPassword ?? "");
       setPpdbNotice(`Pendaftaran diterima. Akun orang tua: ${result.email}`);
       await loadAdminData();
@@ -322,8 +342,9 @@ function AppWorkspace() {
     try {
       const { error } = await supabase
         .from("ppdb_applications")
-        .update({ status: "ditolak", admin_note: "Pendaftaran ditolak oleh admin." })
-        .eq("id", id);
+        .update({ status: "ditolak", admin_note: applicationNotes[id] ?? "" })
+        .eq("id", id)
+        .eq("status", "baru");
       if (error) throw error;
       setPpdbNotice("Pendaftaran ditolak.");
       await loadAdminData();
@@ -509,9 +530,20 @@ function AppWorkspace() {
       sortValue: (application) => application.payment_status,
     },
     {
+      id: "status",
+      header: "Seleksi",
+      cell: (application) =>
+        application.status === "baru"
+          ? "Menunggu seleksi"
+          : application.status === "diterima"
+            ? "Diterima"
+            : "Ditolak",
+      sortValue: (application) => application.status,
+    },
+    {
       id: "age_group",
       header: "Kelompok umur",
-      cell: (application) => (
+      cell: (application) => application.status !== "baru" ? "-" : (
         <Select
           value={selectedGroupIds[application.id] || "none"}
           onValueChange={(groupId) =>
@@ -537,6 +569,22 @@ function AppWorkspace() {
           </SelectContent>
         </Select>
       ),
+    },
+    {
+      id: "admin_note",
+      header: "Catatan admin",
+      cell: (application) => application.status === "baru" ? (
+        <Textarea
+          value={applicationNotes[application.id] ?? ""}
+          onChange={(event) =>
+            setApplicationNotes((current) => ({ ...current, [application.id]: event.target.value }))
+          }
+          maxLength={500}
+          rows={2}
+          aria-label={`Catatan admin untuk ${application.child_name}`}
+        />
+      ) : application.admin_note || "-",
+      className: "min-w-56 whitespace-normal",
     },
   ];
 
@@ -626,8 +674,7 @@ function AppWorkspace() {
                             <p className="font-semibold">{application.child_name}</p>
                           </div>
                           <span className="shrink-0 rounded-sm bg-muted px-2 py-1 text-xs">
-                            {PAYMENT_STATUS_LABEL[application.payment_status] ??
-                              application.payment_status}
+                            {application.status === "baru" ? "Menunggu seleksi" : application.status === "diterima" ? "Diterima" : "Ditolak"}
                           </span>
                         </div>
                         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
@@ -646,7 +693,7 @@ function AppWorkspace() {
                         </dl>
                         <div>
                           <p className="mb-1 text-xs text-muted-foreground">Kelompok umur</p>
-                          <Select
+                          {application.status === "baru" ? <Select
                             value={selectedGroupIds[application.id] || "none"}
                             onValueChange={(groupId) =>
                               setSelectedGroupIds((current) => ({
@@ -666,15 +713,38 @@ function AppWorkspace() {
                                 </SelectItem>
                               ))}
                             </SelectContent>
-                          </Select>
+                          </Select> : <p className="text-sm">{application.admin_note || "Tidak ada catatan admin."}</p>}
                         </div>
+                        {application.status === "baru" ? (
+                          <div>
+                            <p className="mb-1 text-xs text-muted-foreground">Catatan admin</p>
+                            <Textarea
+                              value={applicationNotes[application.id] ?? ""}
+                              onChange={(event) => setApplicationNotes((current) => ({ ...current, [application.id]: event.target.value }))}
+                              maxLength={500}
+                              rows={2}
+                            />
+                          </div>
+                        ) : null}
                       </div>
                     )}
                     rowSearchText={(application) =>
-                      `${application.reg_code} ${application.child_name} ${application.birth_date} ${application.parent_name} ${application.parent_email} ${application.payment_status}`
+                      `${application.reg_code} ${application.child_name} ${application.birth_date} ${application.parent_name} ${application.parent_email} ${application.payment_status} ${application.status} ${application.admin_note}`
                     }
                     searchPlaceholder="Cari kode, calon pemain, atau orang tua"
                     filters={[
+                      {
+                        id: "status",
+                        label: "Status seleksi",
+                        value: applicationStatusFilter,
+                        onChange: setApplicationStatusFilter,
+                        options: [
+                          { value: "all", label: "Semua status" },
+                          { value: "baru", label: "Menunggu seleksi" },
+                          { value: "diterima", label: "Diterima" },
+                          { value: "ditolak", label: "Ditolak" },
+                        ],
+                      },
                       {
                         id: "payment_status",
                         label: "Pembayaran",
@@ -688,7 +758,7 @@ function AppWorkspace() {
                         ],
                       },
                     ]}
-                    primaryActions={(application) => [
+                    primaryActions={(application) => application.status === "baru" ? [
                       {
                         label: "Terima",
                         disabled: busyId === application.id || !selectedGroupIds[application.id],
@@ -705,7 +775,7 @@ function AppWorkspace() {
                         },
                         onSelect: () => void rejectApplication(application.id),
                       },
-                    ]}
+                    ] : []}
                     actions={(application) => [
                       {
                         label: "Tandai lunas",

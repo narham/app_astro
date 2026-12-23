@@ -14,4 +14,12 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches a public player profile route", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/pemain/00000000-0000-0000-0000-000000000001");
+
+    expect(matches.at(-1)?.routeId).toBe("/pemain/$playerId");
+  });
 });

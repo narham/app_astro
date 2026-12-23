@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { PPDB_STATUS_LABEL, PAYMENT_STATUS_LABEL, tanggal } from "@/lib/format";
 import { checkFile, uploadPrivate } from "@/lib/files";
 import { attachPpdbProof, checkPpdbStatus } from "@/lib/ppdb.functions";
+import { cleanupPpdbUpload } from "@/lib/files.functions";
 
 export const Route = createFileRoute("/ppdb/status")({
   head: () => ({
@@ -65,7 +66,7 @@ function PpdbStatus() {
         setError("Pendaftaran tidak ditemukan. Periksa kode dan tanggal lahir.");
         return;
       }
-      setResult(response as unknown as StatusData);
+      setResult(response);
     } catch {
       setError("Status pendaftaran gagal dimuat.");
     } finally {
@@ -89,12 +90,14 @@ function PpdbStatus() {
 
     setUploading(true);
     setError("");
+    let path: string | null = null;
     try {
-      const path = await uploadPrivate(`ppdb/${result.id}`, "bukti-transfer", file);
+      path = await uploadPrivate(`ppdb/${result.id}`, "bukti-transfer", file);
       const attached = await attachPpdbProof({ data: { code: lookup.code, birth_date: lookup.birth_date, path } });
       if (!attached.ok) throw new Error("Bukti transfer gagal dilampirkan.");
       setResult({ ...result, payment_status: "menunggu_verifikasi", payment_method: "transfer" });
     } catch (proofError) {
+      if (path) await cleanupPpdbUpload({ data: { id: result.id, path } });
       setError(proofError instanceof Error ? proofError.message : "Bukti transfer gagal dilampirkan.");
     } finally {
       setUploading(false);
@@ -144,7 +147,7 @@ function PpdbStatus() {
                   { label: "Pembayaran", state: result.payment_status === "lunas" ? "complete" : result.status === "ditolak" ? "waiting" : "current" },
                 ].map((step, index) => (
                   <li key={step.label} className="flex items-center gap-3 sm:flex-col sm:items-start">
-                    <span className={`grid size-7 shrink-0 place-items-center rounded-full border text-xs font-semibold ${step.state === "complete" ? "border-success bg-success text-white" : step.state === "rejected" ? "border-destructive bg-destructive text-white" : step.state === "current" ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
+                    <span className={`grid size-7 shrink-0 place-items-center rounded-full border text-xs font-semibold ${step.state === "complete" ? "border-success bg-success text-success-foreground" : step.state === "rejected" ? "border-destructive bg-destructive text-destructive-foreground" : step.state === "current" ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
                       {step.state === "complete" ? <Check className="size-4" /> : index + 1}
                     </span>
                     <span>
