@@ -1,17 +1,211 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ComingSoon } from "@/components/coming-soon";
+import { useState, type FormEvent } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { AlertCircle, ArrowLeft, CheckCircle2, Upload } from "lucide-react";
+import { SiteLayout, PageHero } from "@/components/site-layout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { settingsQuery } from "@/lib/site.queries";
+import { submitPpdb } from "@/lib/ppdb.functions";
+import { checkFile, uploadPrivate } from "@/lib/files";
+import { rupiah } from "@/lib/format";
 
 export const Route = createFileRoute("/ppdb/")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(settingsQuery),
   head: () => ({
     meta: [
       { title: "Pendaftaran Online (PPDB) - SSB Astro M.E Makassar" },
-      { name: "description", content: "Pendaftaran Online (PPDB) SSB Astro M.E Makassar sedang disiapkan." },
+      { name: "description", content: "Daftarkan calon pemain SSB Astro M.E Makassar secara online." },
       { property: "og:title", content: "Pendaftaran Online (PPDB) - SSB Astro M.E Makassar" },
-      { property: "og:description", content: "Pendaftaran Online (PPDB) SSB Astro M.E Makassar sedang disiapkan." },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: "noindex" },
     ],
   }),
-  component: () => <ComingSoon title="Pendaftaran Online (PPDB)" />,
+  component: PpdbRegistration,
 });
+
+function PpdbRegistration() {
+  const { data: settings } = useSuspenseQuery(settingsQuery);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [submittedCode, setSubmittedCode] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"transfer" | "langsung">("transfer");
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const id = crypto.randomUUID();
+    const photo = formData.get("photo") as File | null;
+    const document = formData.get("document") as File | null;
+    const proof = formData.get("proof") as File | null;
+
+    if (!photo || photo.size === 0 || !document || document.size === 0) {
+      setError("Pasfoto dan akta kelahiran/KK wajib dilampirkan.");
+      return;
+    }
+    if (paymentMethod === "transfer" && (!proof || proof.size === 0)) {
+      setError("Bukti transfer wajib dilampirkan untuk metode transfer.");
+      return;
+    }
+
+    const photoError = photo ? checkFile(photo, false) : null;
+    const documentError = document ? checkFile(document, true) : null;
+    const proofError = proof && proof.size > 0 ? checkFile(proof, true) : null;
+    if (photoError || documentError || proofError) {
+      setError(photoError ?? documentError ?? proofError ?? "Berkas tidak valid.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const photoPath = await uploadPrivate(`ppdb/${id}`, "pasfoto", photo);
+      const documentPath = await uploadPrivate(`ppdb/${id}`, "dokumen", document);
+      const proofPath = paymentMethod === "transfer" && proof?.size
+        ? await uploadPrivate(`ppdb/${id}`, "bukti-transfer", proof)
+        : null;
+
+      const result = await submitPpdb({
+        data: {
+          id,
+          child_name: String(formData.get("child_name") ?? ""),
+          birth_date: String(formData.get("birth_date") ?? ""),
+          birth_place: String(formData.get("birth_place") ?? ""),
+          gender: String(formData.get("gender") ?? "L") as "L" | "P",
+          position: String(formData.get("position") ?? ""),
+          school: String(formData.get("school") ?? ""),
+          address: String(formData.get("address") ?? ""),
+          parent_name: String(formData.get("parent_name") ?? ""),
+          parent_email: String(formData.get("parent_email") ?? ""),
+          parent_phone: String(formData.get("parent_phone") ?? ""),
+          payment_method: paymentMethod,
+          photo_path: photoPath,
+          document_path: documentPath,
+          payment_proof_path: proofPath,
+        },
+      });
+
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setSubmittedCode(result.reg_code);
+      form.reset();
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Pendaftaran gagal disimpan.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <SiteLayout>
+      <PageHero title="Pendaftaran Pemain Baru" subtitle="Lengkapi data calon pemain dan orang tua sebelum mengirim pendaftaran." />
+      <section className="mx-auto max-w-5xl px-4 py-10">
+        {!settings.ppdb_open ? (
+          <Card className="border-destructive/30">
+            <CardContent className="flex items-start gap-3 p-6">
+              <AlertCircle className="mt-0.5 size-5 text-destructive" />
+              <div>
+                <p className="font-semibold">Pendaftaran sedang ditutup</p>
+                <p className="mt-1 text-sm text-muted-foreground">Silakan cek kembali pada periode PPDB berikutnya.</p>
+              </div>
+            </CardContent>
+          </Card>
+        ) : submittedCode ? (
+          <Card className="mx-auto max-w-2xl border-primary/30">
+            <CardContent className="p-7 text-center">
+              <CheckCircle2 className="mx-auto size-12 text-primary" />
+              <h2 className="mt-4 font-display text-2xl font-bold uppercase">Pendaftaran berhasil dikirim</h2>
+              <p className="mt-2 text-sm text-muted-foreground">Simpan kode berikut untuk mengecek status pendaftaran.</p>
+              <p className="mt-5 rounded-md bg-muted px-4 py-4 font-mono text-xl font-bold tracking-wide text-primary">{submittedCode}</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Button asChild><Link to="/ppdb/status">Cek Status</Link></Button>
+                <Button asChild variant="outline"><Link to="/ppdb"><ArrowLeft className="size-4" /> Daftar lagi</Link></Button>
+              </div>
+            </CardContent>
+          </Card>
+        ) : (
+          <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_280px]">
+            <div className="space-y-6">
+              <Card>
+                <CardHeader><CardTitle>Data Calon Pemain</CardTitle></CardHeader>
+                <CardContent className="grid gap-5 sm:grid-cols-2">
+                  <Field name="child_name" label="Nama lengkap" required />
+                  <Field name="birth_place" label="Tempat lahir" required />
+                  <Field name="birth_date" label="Tanggal lahir" type="date" required />
+                  <div className="grid gap-2">
+                    <Label htmlFor="gender">Jenis kelamin</Label>
+                    <select id="gender" name="gender" required className="h-10 rounded-md border border-input bg-background px-3 text-sm">
+                      <option value="L">Laki-laki</option>
+                      <option value="P">Perempuan</option>
+                    </select>
+                  </div>
+                  <Field name="position" label="Posisi bermain" placeholder="Kiper, bek, gelandang, atau penyerang" />
+                  <Field name="school" label="Sekolah" />
+                  <div className="grid gap-2 sm:col-span-2"><Label htmlFor="address">Alamat lengkap</Label><Textarea id="address" name="address" required minLength={5} maxLength={300} /></div>
+                  <div className="grid gap-2"><Label htmlFor="photo">Pasfoto</Label><Input id="photo" name="photo" type="file" accept="image/*" required /><p className="text-xs text-muted-foreground">Gambar, maksimal 5 MB.</p></div>
+                  <div className="grid gap-2"><Label htmlFor="document">Akta kelahiran / KK</Label><Input id="document" name="document" type="file" accept="image/*,.pdf" required /><p className="text-xs text-muted-foreground">Gambar atau PDF, maksimal 5 MB.</p></div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader><CardTitle>Data Orang Tua</CardTitle></CardHeader>
+                <CardContent className="grid gap-5 sm:grid-cols-2">
+                  <Field name="parent_name" label="Nama orang tua/wali" required />
+                  <Field name="parent_email" label="Email" type="email" required />
+                  <div className="sm:col-span-2"><Field name="parent_phone" label="Nomor WhatsApp / telepon" required /></div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader><CardTitle>Pembayaran Pendaftaran</CardTitle></CardHeader>
+                <CardContent className="space-y-5">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex cursor-pointer items-start gap-3 rounded-md border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                      <input type="radio" name="payment_method" value="transfer" checked={paymentMethod === "transfer"} onChange={() => setPaymentMethod("transfer")} className="mt-1" />
+                      <span><span className="font-semibold">Transfer bank</span><span className="mt-1 block text-sm text-muted-foreground">Unggah bukti pembayaran.</span></span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-3 rounded-md border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                      <input type="radio" name="payment_method" value="langsung" checked={paymentMethod === "langsung"} onChange={() => setPaymentMethod("langsung")} className="mt-1" />
+                      <span><span className="font-semibold">Bayar langsung</span><span className="mt-1 block text-sm text-muted-foreground">Bayar di sekretariat SSB.</span></span>
+                    </label>
+                  </div>
+                  {settings.bank_info ? <p className="rounded-md bg-muted p-4 text-sm whitespace-pre-line">{settings.bank_info}</p> : null}
+                  {paymentMethod === "transfer" ? (
+                    <div className="grid gap-2"><Label htmlFor="proof">Bukti transfer</Label><Input id="proof" name="proof" type="file" accept="image/*,.pdf" required /><p className="text-xs text-muted-foreground">Gambar atau PDF, maksimal 5 MB.</p></div>
+                  ) : null}
+                </CardContent>
+              </Card>
+            </div>
+
+            <aside className="lg:sticky lg:top-24 lg:self-start">
+              <Card>
+                <CardHeader><CardTitle>Ringkasan</CardTitle></CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="flex items-center justify-between gap-4"><span className="text-sm text-muted-foreground">Biaya pendaftaran</span><strong>{rupiah(settings.registration_fee)}</strong></div>
+                  {error ? <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
+                  <Button type="submit" className="w-full" disabled={submitting}><Upload className="size-4" />{submitting ? "Mengirim..." : "Kirim Pendaftaran"}</Button>
+                  <p className="text-xs leading-relaxed text-muted-foreground">Dokumen disimpan tertutup dan hanya dapat diakses oleh pengurus berwenang.</p>
+                </CardContent>
+              </Card>
+            </aside>
+          </form>
+        )}
+      </section>
+    </SiteLayout>
+  );
+}
+
+function Field({ label, name, type = "text", required, placeholder }: { label: string; name: string; type?: string; required?: boolean; placeholder?: string }) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={name}>{label}</Label>
+      <Input id={name} name={name} type={type} required={required} placeholder={placeholder} />
+    </div>
+  );
+}

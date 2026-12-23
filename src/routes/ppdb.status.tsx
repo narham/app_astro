@@ -1,17 +1,139 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ComingSoon } from "@/components/coming-soon";
+import { useState, type FormEvent } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { AlertCircle, ArrowRight, Upload } from "lucide-react";
+import { PageHero, SiteLayout } from "@/components/site-layout";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PPDB_STATUS_LABEL, PAYMENT_STATUS_LABEL, tanggal } from "@/lib/format";
+import { checkFile, uploadPrivate } from "@/lib/files";
+import { attachPpdbProof, checkPpdbStatus } from "@/lib/ppdb.functions";
 
 export const Route = createFileRoute("/ppdb/status")({
   head: () => ({
     meta: [
       { title: "Cek Status Pendaftaran - SSB Astro M.E Makassar" },
-      { name: "description", content: "Cek Status Pendaftaran SSB Astro M.E Makassar sedang disiapkan." },
+      { name: "description", content: "Pantau status pendaftaran calon pemain SSB Astro M.E Makassar." },
       { property: "og:title", content: "Cek Status Pendaftaran - SSB Astro M.E Makassar" },
-      { property: "og:description", content: "Cek Status Pendaftaran SSB Astro M.E Makassar sedang disiapkan." },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "robots", content: "noindex" },
     ],
   }),
-  component: () => <ComingSoon title="Cek Status Pendaftaran" />,
+  component: PpdbStatus,
 });
+
+type StatusData = {
+  id: string;
+  child_name: string;
+  created_at: string;
+  payment_method: string;
+  payment_status: string;
+  reg_code: string;
+  status: string;
+  admin_note: string;
+};
+
+function PpdbStatus() {
+  const [checking, setChecking] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<StatusData | null>(null);
+  const [lookup, setLookup] = useState({ code: "", birth_date: "" });
+
+  async function handleLookup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setChecking(true);
+    setError("");
+    setResult(null);
+    try {
+      const response = await checkPpdbStatus({ data: lookup });
+      if (!response.found) {
+        setError("Pendaftaran tidak ditemukan. Periksa kode dan tanggal lahir.");
+        return;
+      }
+      setResult(response as unknown as StatusData);
+    } catch {
+      setError("Status pendaftaran gagal dimuat.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function handleProof(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!result) return;
+    const file = (new FormData(event.currentTarget).get("proof") as File | null);
+    if (!file || file.size === 0) {
+      setError("Pilih bukti transfer terlebih dahulu.");
+      return;
+    }
+    const fileError = checkFile(file, true);
+    if (fileError) {
+      setError(fileError);
+      return;
+    }
+
+    setUploading(true);
+    setError("");
+    try {
+      const path = await uploadPrivate(`ppdb/${result.id}`, "bukti-transfer", file);
+      const attached = await attachPpdbProof({ data: { code: lookup.code, birth_date: lookup.birth_date, path } });
+      if (!attached.ok) throw new Error("Bukti transfer gagal dilampirkan.");
+      setResult({ ...result, payment_status: "menunggu_verifikasi", payment_method: "transfer" });
+    } catch (proofError) {
+      setError(proofError instanceof Error ? proofError.message : "Bukti transfer gagal dilampirkan.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <SiteLayout>
+      <PageHero title="Cek Status Pendaftaran" subtitle="Gunakan kode pendaftaran dan tanggal lahir calon pemain." />
+      <section className="mx-auto max-w-3xl px-4 py-10">
+        <Card>
+          <CardHeader><CardTitle>Pelacakan Pendaftaran</CardTitle></CardHeader>
+          <CardContent>
+            <form onSubmit={handleLookup} className="grid gap-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <div className="grid gap-2"><Label htmlFor="code">Kode pendaftaran</Label><Input id="code" value={lookup.code} onChange={(event) => setLookup((v) => ({ ...v, code: event.target.value }))} placeholder="PPDB-2026-XXXXXX" required /></div>
+              <div className="grid gap-2"><Label htmlFor="birth_date">Tanggal lahir</Label><Input id="birth_date" type="date" value={lookup.birth_date} onChange={(event) => setLookup((v) => ({ ...v, birth_date: event.target.value }))} required /></div>
+              <Button type="submit" disabled={checking}>{checking ? "Memeriksa..." : "Cek Status"}<ArrowRight className="size-4" /></Button>
+            </form>
+            {error ? <p className="mt-5 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</p> : null}
+          </CardContent>
+        </Card>
+
+        {result ? (
+          <Card className="mt-6">
+            <CardHeader><CardTitle>Hasil Pendaftaran</CardTitle></CardHeader>
+            <CardContent className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Info label="Nama calon pemain" value={result.child_name} />
+                <Info label="Kode pendaftaran" value={result.reg_code} />
+                <Info label="Tanggal daftar" value={tanggal(result.created_at)} />
+                <Info label="Status seleksi" value={PPDB_STATUS_LABEL[result.status] ?? result.status} />
+                <Info label="Status pembayaran" value={PAYMENT_STATUS_LABEL[result.payment_status] ?? result.payment_status} />
+                <Info label="Metode pembayaran" value={result.payment_method === "transfer" ? "Transfer bank" : "Bayar langsung"} />
+              </div>
+              {result.admin_note ? <div className="rounded-md bg-muted p-4"><p className="text-xs font-semibold text-muted-foreground">Catatan admin</p><p className="mt-1 text-sm">{result.admin_note}</p></div> : null}
+
+              {result.status === "baru" && result.payment_status === "belum" ? (
+                <form onSubmit={handleProof} className="rounded-md border p-4">
+                  <p className="font-semibold">Lampirkan bukti transfer</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Gunakan berkas gambar atau PDF maksimal 5 MB.</p>
+                  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end"><div className="grid flex-1 gap-2"><Label htmlFor="proof">Bukti transfer</Label><Input id="proof" name="proof" type="file" accept="image/*,.pdf" required /></div><Button type="submit" disabled={uploading}><Upload className="size-4" />{uploading ? "Mengunggah..." : "Unggah Bukti"}</Button></div>
+                </form>
+              ) : null}
+
+              <Button asChild variant="outline"><Link to="/ppdb">Daftar pemain baru</Link></Button>
+            </CardContent>
+          </Card>
+        ) : null}
+      </section>
+    </SiteLayout>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-md border p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-semibold">{value}</p></div>;
+}
