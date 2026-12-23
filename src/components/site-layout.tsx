@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import logo from "@/assets/logo-ssb.png.asset.json";
+const logoUrl = "/logo-ssb.png";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
@@ -34,7 +34,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
           <Link to="/" className="flex min-w-0 items-center gap-3">
-            <img src={logo.url} alt="Logo SSB Astro M.E Makassar" className="h-11 w-auto shrink-0" />
+            <img src={logoUrl} alt="Logo SSB Astro M.E Makassar" className="h-11 w-auto shrink-0" />
             <span className="truncate font-display text-lg font-semibold uppercase leading-tight">
               SSB Astro M.E <span className="text-primary">Makassar</span>
             </span>
@@ -86,7 +86,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <footer className="bg-secondary text-secondary-foreground">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 md:grid-cols-[1.4fr_1fr_1fr]">
           <div className="flex items-start gap-4">
-            <img src={logo.url} alt="" loading="lazy" className="h-20 w-auto shrink-0" />
+            <img src={logoUrl} alt="Logo SSB Astro M.E Makassar" loading="lazy" className="h-20 w-auto shrink-0" />
             <div>
               <p className="font-display text-xl font-semibold uppercase">SSB Astro M.E Makassar</p>
               <p className="mt-1 text-sm opacity-75">Sekolah sepak bola untuk anak dan remaja di Makassar.</p>

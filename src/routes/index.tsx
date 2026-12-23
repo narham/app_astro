@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays, ClipboardCheck, Trophy, Users } from "lucide-react";
-import logo from "@/assets/logo-ssb.png.asset.json";
+const logoUrl = "/logo-ssb.png";
 import { Button } from "@/components/ui/button";
 import { SiteLayout } from "@/components/site-layout";
 import { RouteError, RouteNotFound } from "@/components/route-states";
@@ -69,11 +69,13 @@ function Index() {
           </div>
           <div className="flex justify-center">
             <img
-              src={logo.url}
+              src={logoUrl}
               alt="Logo SSB Astro M.E Makassar"
               fetchPriority="high"
               className="h-72 w-auto drop-shadow-2xl md:h-96"
+              onError={(event) => { event.currentTarget.style.display = "none"; const fallback = event.currentTarget.nextElementSibling; if (fallback instanceof HTMLElement) fallback.classList.remove("hidden"); }}
             />
+            <span className="hidden h-72 w-72 items-center justify-center rounded-full border-8 border-gold/30 bg-primary text-5xl font-bold text-primary-foreground md:h-96 md:w-96">SSB</span>
           </div>
         </div>
       </section>
@@ -139,7 +141,7 @@ function Index() {
                   <img src={p.cover_url} alt="" loading="lazy" className="aspect-video w-full object-cover" />
                 ) : (
                   <div className="bg-hero flex aspect-video items-center justify-center">
-                    <img src={logo.url} alt="" loading="lazy" className="h-20 w-auto opacity-90" />
+                    <img src={logoUrl} alt="Logo SSB Astro M.E Makassar" loading="lazy" className="h-20 w-auto opacity-90" />
                   </div>
                 )}
                 <div className="p-5">

@@ -1000,6 +1000,7 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
       age_group_id: string;
     }>
   >([]);
+  const [groups, setGroups] = useState<Array<{ id: string; name: string }>>([]);
   const [players, setPlayers] = useState<
     Array<{ id: string; full_name: string; age_group_id: string | null }>
   >([]);

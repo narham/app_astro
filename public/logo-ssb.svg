@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="SSB Astro M.E Makassar">
+  <circle cx="120" cy="120" r="112" fill="#111111" stroke="#d4af37" stroke-width="10"/>
+  <circle cx="120" cy="120" r="88" fill="#b91c1c" stroke="#ffffff" stroke-width="6"/>
+  <path d="M67 146c24 16 82 16 106-1-7 34-31 53-53 53-23 0-46-19-53-52Z" fill="#111111" opacity="0.92"/>
+  <text x="120" y="125" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="58" font-weight="800">SSB</text>
+  <text x="120" y="166" text-anchor="middle" fill="#d4af37" font-family="Arial, sans-serif" font-size="18" font-weight="700">ASTRO M.E</text>
+</svg>
