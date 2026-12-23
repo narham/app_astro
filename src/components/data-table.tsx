@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
+  RefreshCw,
   Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,9 @@ type DataTableProps<T> = {
   toolbar?: ReactNode;
   emptyTitle?: string;
   emptyDescription?: string;
+  loading?: boolean;
+  loadError?: string;
+  onRetry?: () => void;
 };
 
 export function DataTable<T>({
@@ -95,6 +99,9 @@ export function DataTable<T>({
   toolbar,
   emptyTitle = "Belum ada data",
   emptyDescription = "Data yang tersedia akan muncul di sini.",
+  loading = false,
+  loadError = "",
+  onRetry,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<{ id: string; direction: "asc" | "desc" } | null>(null);
@@ -228,6 +235,26 @@ export function DataTable<T>({
         {toolbar}
       </div>
 
+      {loading ? (
+        <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+          {rows.length ? "Memperbarui data..." : "Memuat data..."}
+        </p>
+      ) : null}
+      {loadError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-destructive/30 bg-destructive/5 p-3 text-sm"
+        >
+          <p className="text-destructive">{loadError}</p>
+          {onRetry ? (
+            <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+              <RefreshCw className="size-4" />
+              Coba lagi
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {mobileCard ? (
         <div className="grid gap-3 sm:hidden">
           {visibleRows.map((row) => (
@@ -241,17 +268,31 @@ export function DataTable<T>({
           {visibleRows.length === 0 ? (
             <div className="rounded-sm border border-dashed border-border p-6 text-center">
               <p className="font-medium">
-                {rows.length === 0 ? emptyTitle : "Tidak ada hasil yang cocok"}
+                {loading
+                  ? "Memuat data..."
+                  : loadError
+                    ? "Daftar belum tersedia"
+                    : rows.length === 0
+                      ? emptyTitle
+                      : "Tidak ada hasil yang cocok"}
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {rows.length === 0 ? emptyDescription : "Ubah kata pencarian atau saringan."}
+                {loading
+                  ? "Mohon tunggu sebentar."
+                  : loadError
+                    ? "Coba lagi untuk memuat daftar."
+                    : rows.length === 0
+                      ? emptyDescription
+                      : "Ubah kata pencarian atau saringan."}
               </p>
             </div>
           ) : null}
         </div>
       ) : null}
 
-      <div className={`${mobileCard ? "hidden sm:block " : ""}overflow-hidden rounded-sm border border-border bg-card`}>
+      <div
+        className={`${mobileCard ? "hidden sm:block " : ""}overflow-hidden rounded-sm border border-border bg-card`}
+      >
         <div className="overflow-x-auto">
           <Table className="min-w-max">
             <TableHeader>
@@ -315,10 +356,22 @@ export function DataTable<T>({
                     className="h-28 text-center"
                   >
                     <p className="font-medium">
-                      {rows.length === 0 ? emptyTitle : "Tidak ada hasil yang cocok"}
+                      {loading
+                        ? "Memuat data..."
+                        : loadError
+                          ? "Daftar belum tersedia"
+                          : rows.length === 0
+                            ? emptyTitle
+                            : "Tidak ada hasil yang cocok"}
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {rows.length === 0 ? emptyDescription : "Ubah kata pencarian atau saringan."}
+                      {loading
+                        ? "Mohon tunggu sebentar."
+                        : loadError
+                          ? "Coba lagi untuk memuat daftar."
+                          : rows.length === 0
+                            ? emptyDescription
+                            : "Ubah kata pencarian atau saringan."}
                     </p>
                   </TableCell>
                 </TableRow>
@@ -330,13 +383,20 @@ export function DataTable<T>({
 
       <div className="flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <p>
-          Menampilkan <span className="tabular-nums">{sortedRows.length ? page * 10 + 1 : 0}
-          {sortedRows.length ? `-${Math.min((page + 1) * 10, sortedRows.length)}` : ""} dari{" "}
-          {sortedRows.length}</span> hasil
+          Menampilkan{" "}
+          <span className="tabular-nums">
+            {sortedRows.length ? page * 10 + 1 : 0}
+            {sortedRows.length ? `-${Math.min((page + 1) * 10, sortedRows.length)}` : ""} dari{" "}
+            {sortedRows.length}
+          </span>{" "}
+          hasil
         </p>
         <div className="flex items-center gap-2">
           <span>
-            Halaman <span className="tabular-nums">{page + 1} dari {pageCount}</span>
+            Halaman{" "}
+            <span className="tabular-nums">
+              {page + 1} dari {pageCount}
+            </span>
           </span>
           <Button
             variant="outline"
@@ -358,7 +418,6 @@ export function DataTable<T>({
           </Button>
         </div>
       </div>
-
       <AlertDialog
         open={Boolean(confirmation)}
         onOpenChange={(open) => !open && setConfirmation(null)}

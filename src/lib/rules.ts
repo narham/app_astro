@@ -2,6 +2,13 @@
 
 export type AttendanceStatus = "hadir" | "izin" | "sakit" | "alpa";
 
+export function attendanceQrPlayerId(value: string): string | null {
+  const playerId = /^astro-player:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(
+    value.trim(),
+  )?.[1];
+  return playerId?.toLowerCase() ?? null;
+}
+
 /** Usia menurut tahun kelahiran, seperti kelompok umur sepak bola (U-10 = lahir 10 tahun lalu atau kurang). */
 export function ageByYear(birthDate: string, today: Date): number {
   const year = Number(birthDate.slice(0, 4));

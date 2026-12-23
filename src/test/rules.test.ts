@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  attendanceQrPlayerId,
   attendanceSummary,
   canEnterWorkspace,
   initialPaymentStatus,
@@ -22,9 +23,22 @@ describe("kelompok umur", () => {
 });
 
 describe("absensi", () => {
+  it("menerima QR pemain dengan format yang ditetapkan", () => {
+    expect(attendanceQrPlayerId("astro-player:AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA")).toBe(
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    );
+    expect(attendanceQrPlayerId("bukan-qr")).toBeNull();
+    expect(attendanceQrPlayerId("astro-player:123")).toBeNull();
+  });
+
   it("menghitung rekap hadir, izin, sakit, alpa", () => {
     const s = attendanceSummary(["hadir", "hadir", "izin", "alpa"]);
     expect(s).toMatchObject({ hadir: 2, izin: 1, sakit: 0, alpa: 1, total: 4, persenHadir: 50 });
+  });
+
+  it("memasukkan pemain yang belum scan ke denominator tanpa memberi status alpa", () => {
+    const s = attendanceSummary(["hadir", "belum_scan", "izin"]);
+    expect(s).toMatchObject({ hadir: 1, izin: 1, alpa: 0, total: 3, persenHadir: 33 });
   });
 });
 

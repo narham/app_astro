@@ -225,7 +225,7 @@ export function PaymentGatewayModule() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Settings2 className="size-5 text-primary" />
-            Payment Gateway
+            Pengaturan pembayaran digital
           </CardTitle>
         </CardHeader>
         <CardContent>

@@ -41,10 +41,12 @@ export function ParentAdminModule() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     const [profileResult, roleResult, playerResult, groupResult, linkResult] = await Promise.all([
       supabase.from("profiles").select("id,full_name,email,phone,status").order("full_name"),
       supabase.from("user_roles").select("user_id,role").eq("role", "orang_tua"),
@@ -61,7 +63,7 @@ export function ParentAdminModule() {
     ] as const;
     const failed = failures.filter(([error]) => error);
     if (failed.length) {
-      setNotice(
+      setLoadError(
         failed.map(([error, label]) => `${label}: ${errorText(error, "gagal dimuat")}`).join(" "),
       );
       setLoading(false);
@@ -285,6 +287,9 @@ export function ParentAdminModule() {
           ) : null}
           <DataTable
             rows={parents}
+            loading={loading}
+            loadError={loadError}
+            onRetry={() => void load()}
             rowKey={(parent) => parent.id}
             columns={parentColumns}
             rowSearchText={(parent) =>
@@ -370,6 +375,9 @@ export function ParentAdminModule() {
               </div>
               <DataTable
                 rows={selectedLinks}
+                loading={loading}
+                loadError={loadError}
+                onRetry={() => void load()}
                 rowKey={(link) => link.id}
                 columns={linkColumns}
                 rowSearchText={(link) =>

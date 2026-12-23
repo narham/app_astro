@@ -170,25 +170,6 @@ export function AssessmentModule() {
             </Button>
           </div>
         ) : null}
-        {assessmentsError ? (
-          <div
-            role="alert"
-            className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive"
-          >
-            <p>{assessmentsError}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => void loadAssessments()}
-            >
-              Coba lagi
-            </Button>
-          </div>
-        ) : null}
-        {assessmentsLoading ? (
-          <p className="mb-4 text-sm text-muted-foreground">Memuat rapor...</p>
-        ) : null}
         <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
           <Field label="Pemain" htmlFor="assessment_player">
             <select
@@ -274,6 +255,9 @@ export function AssessmentModule() {
         <div className="mt-6">
           <DataTable
             rows={assessments}
+            loading={assessmentsLoading}
+            loadError={assessmentsError}
+            onRetry={() => void loadAssessments()}
             rowKey={(assessment) => assessment.id}
             columns={assessmentColumns}
             rowSearchText={(assessment) =>

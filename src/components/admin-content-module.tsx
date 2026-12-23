@@ -345,11 +345,21 @@ export function AdminContentModule() {
       setBusy("");
       return;
     }
+    const invalidFile = files
+      .map((file) => ({ file, error: checkFile(file, false) }))
+      .find((entry) => entry.error);
+    if (invalidFile?.error) {
+      setNotice(`${invalidFile.file.name}: ${invalidFile.error}`);
+      setBusy("");
+      return;
+    }
+
     let pendingPath: string | null = null;
+    let failedFileName = "";
+    const uploadedFileNames: string[] = [];
     try {
       for (const file of files) {
-        const fileError = checkFile(file, false);
-        if (fileError) throw new Error(fileError);
+        failedFileName = file.name;
         const uploaded = await uploadPublic(`gallery/${selectedAlbumId}`, file);
         pendingPath = uploaded.path;
         const { error } = await supabase.from("gallery_photos").insert({
@@ -360,6 +370,7 @@ export function AdminContentModule() {
         });
         if (error) throw error;
         pendingPath = null;
+        uploadedFileNames.push(file.name);
       }
       setNotice(`${files.length} foto berhasil ditambahkan ke album.`);
       form.reset();
@@ -369,7 +380,16 @@ export function AdminContentModule() {
         await supabase.from("gallery_photos").delete().eq("path", pendingPath);
         await supabase.storage.from("public-media").remove([pendingPath]);
       }
-      setNotice(messageError(error, "Foto gagal diunggah atau disimpan"));
+      const failureMessage = messageError(error, "Foto gagal diunggah atau disimpan.");
+      if (uploadedFileNames.length) {
+        form.reset();
+        setNotice(
+          `${uploadedFileNames.length} dari ${files.length} foto berhasil disimpan. Gagal pada ${failedFileName}: ${failureMessage} Pilih ulang hanya foto yang belum berhasil.`,
+        );
+        await load();
+      } else {
+        setNotice(`${failedFileName ? `${failedFileName}: ` : ""}${failureMessage}`);
+      }
     } finally {
       setBusy("");
     }

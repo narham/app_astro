@@ -208,3 +208,13 @@
   font-family: var(--font-display);
   letter-spacing: 0;
 }
+
+.home-hero-mark {
+  display: grid;
+}
+
+@media (max-width: 39.999rem) {
+  .home-hero-mark {
+    display: none;
+  }
+}

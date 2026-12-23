@@ -108,7 +108,15 @@ async function cleanupRun(runId: string): Promise<void> {
         .select("id")
         .like("email", `stress-coach-${runId}-%@example.test`),
     ]);
-  if (parentError || coachError) throw new Error("Gagal mencari akun dummy untuk cleanup.");
+  const accountReadFailures = [
+    ["akun orang tua", parentError],
+    ["akun pelatih", coachError],
+  ].flatMap(([label, error]) =>
+    error ? [`${label}: ${error.message || error.code || "permintaan gagal"}`] : [],
+  );
+  if (accountReadFailures.length) {
+    throw new Error(`Gagal mencari akun dummy untuk cleanup: ${accountReadFailures.join("; ")}`);
+  }
 
   const { error: playerError } = await supabaseAdmin
     .from("players")
@@ -359,14 +367,17 @@ async function verifyRun(runId: string): Promise<void> {
         .like("reg_code", `PPDB-STRESS-${runId}-%`),
       supabaseAdmin.from("age_groups").select("id,name"),
     ]);
-  if (
-    playersResult.error ||
-    parentsResult.error ||
-    coachesResult.error ||
-    applicationsResult.error ||
-    groupsResult.error
-  ) {
-    throw new Error("Gagal membaca data untuk verifikasi run.");
+  const readFailures = [
+    ["pemain", playersResult.error],
+    ["akun orang tua", parentsResult.error],
+    ["akun pelatih", coachesResult.error],
+    ["pendaftar PPDB", applicationsResult.error],
+    ["kelompok umur", groupsResult.error],
+  ].flatMap(([label, error]) =>
+    error ? [`${label}: ${error.message || error.code || "permintaan gagal"}`] : [],
+  );
+  if (readFailures.length) {
+    throw new Error(`Gagal membaca data untuk verifikasi run: ${readFailures.join("; ")}`);
   }
 
   const players = playersResult.data ?? [];

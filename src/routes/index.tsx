@@ -37,23 +37,25 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const { data } = useSuspenseQuery(homeQuery);
-  const { settings, groups, posts, albums, matches, roster } = data;
+  const { settings, groups, posts, albums, matches, roster, sectionErrors } = data;
   const matchSections = splitPublicMatches(matches);
   const statsByPlayer = new Map(roster.stats.map((stat) => [stat.id, stat]));
   return (
     <SiteLayout>
       <section className="bg-hero border-b border-gold/30 text-secondary-foreground">
-        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-10 sm:py-14 md:grid-cols-[1.15fr_0.85fr] md:gap-12 md:py-16">
-          <div className="order-2 md:order-1">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-4 px-4 pt-0 pb-2 sm:grid-cols-[minmax(0,1fr)_10rem] sm:gap-8 sm:py-14 md:grid-cols-[1.15fr_0.85fr] md:gap-12 md:py-16">
+          <div className="min-w-0">
             <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase text-gold">
               <span className="h-px w-8 bg-gold" />
               Sekolah Sepak Bola · Makassar
             </p>
-            <h1 className="mt-4 max-w-2xl font-display text-4xl font-semibold leading-[1.05] sm:text-5xl md:text-6xl">
+            <h1 className="mt-2 max-w-2xl font-display text-3xl font-semibold leading-[1.05] sm:mt-4 sm:text-5xl md:text-6xl">
               SSB Astro M.E <span className="text-gold">Makassar</span>
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed opacity-80 sm:text-lg">{settings.tagline}</p>
-            <div className="mt-6 flex flex-wrap gap-3">
+            <p className="mt-2 max-w-xl text-base leading-relaxed opacity-80 sm:mt-5 sm:text-lg">
+              {settings.tagline}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-3 sm:mt-6">
               {settings.ppdb_open ? (
                 <Button asChild>
                   <Link to="/ppdb">
@@ -70,18 +72,18 @@ function Index() {
               </Button>
             </div>
           </div>
-          <div className="order-1 mx-auto grid aspect-square w-full max-w-[10rem] place-items-center border border-gold/25 bg-background/30 p-5 sm:max-w-[20rem] sm:p-8 md:order-2 md:max-w-[24rem] md:p-10">
+          <div className="home-hero-mark mx-auto aspect-square w-full max-w-[5.5rem] place-items-center border border-gold/25 bg-background/30 p-2 sm:max-w-[10rem] sm:p-5 md:max-w-[24rem] md:p-10">
             <img
               src={logoUrl}
               alt="Logo SSB Astro M.E Makassar"
               fetchPriority="high"
-              className="h-full max-h-64 w-auto object-contain sm:max-h-72 md:max-h-80"
+              className="h-full max-h-20 w-auto object-contain sm:max-h-40 md:max-h-80"
             />
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-8 sm:py-10">
+      <section className="mx-auto max-w-6xl px-4 py-2 sm:py-10">
         <div className="grid gap-5 md:grid-cols-[0.8fr_1.2fr] md:items-end">
           <div>
             <p className="text-xs font-semibold uppercase text-primary">Sambutan</p>
@@ -154,6 +156,13 @@ function Index() {
         </div>
       </section>
 
+      {sectionErrors.groups ? (
+        <section className="mx-auto max-w-6xl px-4 pt-4" role="alert">
+          <p className="rounded-sm border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+            {sectionErrors.groups}
+          </p>
+        </section>
+      ) : null}
       {groups.length > 0 ? (
         <section className="mx-auto max-w-6xl px-4 py-8 sm:py-12">
           <div className="mb-5 flex items-end justify-between gap-4">
@@ -252,7 +261,12 @@ function Index() {
           </Link>
         </div>
         {posts.length === 0 ? (
-          <p className="mt-6 text-muted-foreground">Belum ada berita.</p>
+          <p
+            role={sectionErrors.posts ? "alert" : undefined}
+            className={`mt-6 text-sm ${sectionErrors.posts ? "text-destructive" : "text-muted-foreground"}`}
+          >
+            {sectionErrors.posts || "Belum ada berita."}
+          </p>
         ) : (
           <div className="mt-6 grid gap-6 md:grid-cols-3">
             {posts.map((p) => (
@@ -292,6 +306,13 @@ function Index() {
         )}
       </section>
 
+      {sectionErrors.albums ? (
+        <section className="mx-auto max-w-6xl px-4 pb-4" role="alert">
+          <p className="rounded-sm border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+            {sectionErrors.albums}
+          </p>
+        </section>
+      ) : null}
       {albums.length > 0 ? (
         <section className="bg-muted">
           <div className="mx-auto max-w-6xl px-4 py-14">

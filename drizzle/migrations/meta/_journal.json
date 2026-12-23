@@ -71,6 +71,13 @@
       "when": 1798131600002,
       "tag": "0009_save_match_lineup_transaction",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798131600003,
+      "tag": "0010_attendance_qr_coach_only",
+      "breakpoints": true
     }
   ]
 }

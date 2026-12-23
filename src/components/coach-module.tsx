@@ -71,9 +71,13 @@ export function CoachModule() {
   const [editingGroup, setEditingGroup] = useState<TrainingGroup | null>(null);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [busy, setBusy] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
     const [
       profileResult,
       roleResult,
@@ -100,7 +104,8 @@ export function CoachModule() {
       trainingAssignmentResult.error ??
       playerResult.error;
     if (error) {
-      setNotice(errorMessage(error, "Data pelatih gagal dimuat."));
+      setLoadError(errorMessage(error, "Data pelatih gagal dimuat."));
+      setLoading(false);
       return;
     }
 
@@ -176,6 +181,7 @@ export function CoachModule() {
     setTrainingGroups(trainingRows);
     setAssignments(assignmentRows);
     setNotice("");
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -481,6 +487,9 @@ export function CoachModule() {
         <CardContent>
           <DataTable
             rows={coaches}
+            loading={loading}
+            loadError={loadError}
+            onRetry={() => void load()}
             rowKey={(coach) => coach.id}
             columns={coachColumns}
             rowSearchText={(coach) =>
@@ -545,6 +554,9 @@ export function CoachModule() {
         <CardContent>
           <DataTable
             rows={assignments}
+            loading={loading}
+            loadError={loadError}
+            onRetry={() => void load()}
             rowKey={(assignment) => assignment.id}
             columns={assignmentColumns}
             rowSearchText={(assignment) =>
@@ -578,6 +590,9 @@ export function CoachModule() {
         <CardContent>
           <DataTable
             rows={trainingGroups}
+            loading={loading}
+            loadError={loadError}
+            onRetry={() => void load()}
             rowKey={(group) => group.id}
             columns={groupColumns}
             rowSearchText={(group) =>

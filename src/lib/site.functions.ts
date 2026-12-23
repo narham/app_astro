@@ -61,29 +61,35 @@ export const getSettings = createServerFn({ method: "GET" }).handler(async () =>
 
 export const getHome = createServerFn({ method: "GET" }).handler(async () => {
   const sb = publicClient();
-  const [settings, groups, posts, albums, matches, roster, standings] = await Promise.all([
-    loadSettings(),
-    sb.from("age_groups").select("id,name,description").order("sort_order"),
-    sb
-      .from("posts")
-      .select("id,title,slug,excerpt,cover_url,published_at")
-      .eq("published", true)
-      .order("published_at", { ascending: false })
-      .limit(3),
-    sb
-      .from("gallery_albums")
-      .select("id,title,event_date,cover_url")
-      .order("event_date", { ascending: false })
-      .limit(3),
-    loadMatches(),
-    loadRoster(),
-    loadStandings(),
-  ]);
+  const [settings, groupResult, postResult, albumResult, matches, roster, standings] =
+    await Promise.all([
+      loadSettings(),
+      sb.from("age_groups").select("id,name,description").order("sort_order"),
+      sb
+        .from("posts")
+        .select("id,title,slug,excerpt,cover_url,published_at")
+        .eq("published", true)
+        .order("published_at", { ascending: false })
+        .limit(3),
+      sb
+        .from("gallery_albums")
+        .select("id,title,event_date,cover_url")
+        .order("event_date", { ascending: false })
+        .limit(3),
+      loadMatches(),
+      loadRoster(),
+      loadStandings(),
+    ]);
   return {
     settings,
-    groups: groups.data ?? [],
-    posts: posts.data ?? [],
-    albums: albums.data ?? [],
+    groups: groupResult.data ?? [],
+    posts: postResult.data ?? [],
+    albums: albumResult.data ?? [],
+    sectionErrors: {
+      groups: groupResult.error ? "Kelompok pemain gagal dimuat." : "",
+      posts: postResult.error ? "Berita gagal dimuat." : "",
+      albums: albumResult.error ? "Dokumentasi gagal dimuat." : "",
+    },
     matches,
     roster,
     standings,

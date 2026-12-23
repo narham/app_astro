@@ -67,7 +67,7 @@ const ADMIN_NAV: WorkspaceNavItem[] = [
   { value: "absensi", label: "Absensi", icon: ClipboardCheck },
   { value: "rapor", label: "Rapor", icon: Users },
   { value: "spp", label: "SPP", icon: CreditCard },
-  { value: "gateway", label: "Gateway", icon: CreditCard },
+  { value: "gateway", label: "Pembayaran digital", icon: CreditCard },
 ];
 
 const COACH_NAV: WorkspaceNavItem[] = [
@@ -113,6 +113,8 @@ function AppWorkspace() {
   const auth = useAuth();
   const [adminTab, setAdminTab] = useState("ringkasan");
   const [coachTab, setCoachTab] = useState("jadwal");
+  const [adminLoading, setAdminLoading] = useState(true);
+  const [adminLoadError, setAdminLoadError] = useState("");
   const [counts, setCounts] = useState({ applications: 0, accounts: 0, players: 0 });
   const [accounts, setAccounts] = useState<
     Array<{
@@ -159,10 +161,12 @@ function AppWorkspace() {
   const [ppdbTempPassword, setPpdbTempPassword] = useState("");
 
   useEffect(() => {
-    if (!auth.loading && !auth.session) void navigate({ to: "/masuk" });
+    if (!auth.loading && !auth.session) void navigate({ to: "/masuk", replace: true });
   }, [auth.loading, auth.session, navigate]);
 
   const loadAdminData = useCallback(async () => {
+    setAdminLoading(true);
+    setAdminLoadError("");
     const [
       applicationCount,
       accountCount,
@@ -195,6 +199,21 @@ function AppWorkspace() {
       supabase.from("parent_players").select("parent_id,player_id"),
       supabase.from("players").select("id,full_name"),
     ]);
+    const queryError =
+      applicationCount.error ??
+      accountCount.error ??
+      playerCount.error ??
+      profileRows.error ??
+      applicationRows.error ??
+      groupRows.error ??
+      activeRoleRows.error ??
+      parentLinkRows.error ??
+      playerRows.error;
+    if (queryError) {
+      setAdminLoadError(queryError.message || "Data ruang admin gagal dimuat.");
+      setAdminLoading(false);
+      return;
+    }
     setCounts({
       applications: applicationCount.count ?? 0,
       accounts: accountCount.count ?? 0,
@@ -248,6 +267,7 @@ function AppWorkspace() {
       }
       return next;
     });
+    setAdminLoading(false);
   }, []);
 
   useEffect(() => {
@@ -391,7 +411,23 @@ function AppWorkspace() {
         <PageHero title="Memuat ruang internal" />
       </SiteLayout>
     );
-  if (!auth.session) return null;
+  if (!auth.session) {
+    return (
+      <SiteLayout mobileNavigation={false}>
+        <PageHero title="Mengalihkan ke halaman masuk" />
+        <section className="mx-auto max-w-xl px-4 py-10">
+          <Card>
+            <CardContent className="space-y-4 p-6">
+              <p role="status" className="text-sm text-muted-foreground">
+                Anda perlu masuk untuk membuka ruang internal.
+              </p>
+              <Button onClick={() => void navigate({ to: "/masuk", replace: true })}>Masuk</Button>
+            </CardContent>
+          </Card>
+        </section>
+      </SiteLayout>
+    );
+  }
 
   if (auth.accountError) {
     return (
@@ -644,19 +680,37 @@ function AppWorkspace() {
               />
               <div className="min-w-0 pb-20 lg:pb-0">
                 <TabsContent value="ringkasan">
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <Stat
-                      title="PPDB menunggu seleksi"
-                      value={counts.applications}
-                      icon={ClipboardCheck}
-                    />
-                    <Stat
-                      title="Akun menunggu persetujuan"
-                      value={counts.accounts}
-                      icon={UserCog}
-                    />
-                    <Stat title="Pemain aktif" value={counts.players} icon={Users} />
-                  </div>
+                  {adminLoading ? (
+                    <p role="status" className="mb-4 text-sm text-muted-foreground">
+                      Memuat ringkasan...
+                    </p>
+                  ) : null}
+                  {adminLoadError ? (
+                    <div
+                      role="alert"
+                      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-destructive/30 bg-destructive/5 p-3 text-sm"
+                    >
+                      <p className="text-destructive">{adminLoadError}</p>
+                      <Button type="button" size="sm" variant="outline" onClick={() => void loadAdminData()}>
+                        Coba lagi
+                      </Button>
+                    </div>
+                  ) : null}
+                  {!adminLoading && !adminLoadError ? (
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <Stat
+                        title="PPDB menunggu seleksi"
+                        value={counts.applications}
+                        icon={ClipboardCheck}
+                      />
+                      <Stat
+                        title="Akun menunggu persetujuan"
+                        value={counts.accounts}
+                        icon={UserCog}
+                      />
+                      <Stat title="Pemain aktif" value={counts.players} icon={Users} />
+                    </div>
+                  ) : null}
                   <ModuleGrid
                     items={[
                       ["Kelola akun", "Aktivasi, penolakan, peran, dan cabut akses akun.", UserCog],
@@ -693,6 +747,9 @@ function AppWorkspace() {
                   ) : null}
                   <DataTable
                     rows={applications}
+                    loading={adminLoading}
+                    loadError={adminLoadError}
+                    onRetry={() => void loadAdminData()}
                     rowKey={(application) => application.id}
                     columns={applicationColumns}
                     mobileCard={(application) => (
@@ -848,6 +905,9 @@ function AppWorkspace() {
                   ) : null}
                   <DataTable
                     rows={accounts}
+                    loading={adminLoading}
+                    loadError={adminLoadError}
+                    onRetry={() => void loadAdminData()}
                     rowKey={(account) => account.id}
                     columns={accountColumns}
                     mobileCard={(account) => (

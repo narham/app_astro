@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   CalendarDays,
+  Camera,
+  CheckCircle2,
   ClipboardCheck,
   Pencil,
   Plus,
+  QrCode,
+  RefreshCw,
+  Square,
   Trash2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadPrivate, uploadPublic, signedUrl, checkFile } from "@/lib/files";
 import { jam, tanggal } from "@/lib/format";
-import { attendanceSummary } from "@/lib/rules";
+import { attendanceQrPlayerId, attendanceSummary } from "@/lib/rules";
 import { isValidTrainingTimeRange } from "@/lib/training-utils";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -76,8 +81,12 @@ export function PlayerAdminModule({
     Array<{ id: string; parent_id: string; player_id: string }>
   >([]);
   const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   async function load() {
+    setLoading(true);
+    setLoadError("");
     const [
       groupResult,
       trainingGroupResult,
@@ -98,6 +107,18 @@ export function PlayerAdminModule({
       supabase.from("parent_players").select("id,parent_id,player_id"),
       supabase.from("user_roles").select("user_id,role"),
     ]);
+    const error =
+      groupResult.error ??
+      trainingGroupResult.error ??
+      playerResult.error ??
+      profileResult.error ??
+      relationResult.error ??
+      roleResult.error;
+    if (error) {
+      setLoadError(messageError(error, "Data pemain gagal dimuat."));
+      setLoading(false);
+      return;
+    }
     const playerRows = playerResult.data ?? [];
     setGroups(groupResult.data ?? []);
     setTrainingGroups(trainingGroupResult.data ?? []);
@@ -118,6 +139,7 @@ export function PlayerAdminModule({
     const profiles = profileResult.data ?? [];
     setParents(profiles.filter((profile) => parentIds.has(profile.id)));
     setRelations(relationResult.data ?? []);
+    setLoading(false);
   }
 
   useEffect(() => {
@@ -477,6 +499,9 @@ export function PlayerAdminModule({
         <CardContent>
           <DataTable
             rows={players}
+            loading={loading}
+            loadError={loadError}
+            onRetry={() => void load()}
             rowKey={(player) => player.id}
             columns={playerColumns}
             mobileCard={(player) => (
@@ -1212,38 +1237,42 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
       training_group_id: string | null;
     }>
   >([]);
+  const [attendanceRows, setAttendanceRows] = useState<
+    Array<{
+      id: string;
+      player_id: string;
+      status: string;
+      recorded_at: string | null;
+    }>
+  >([]);
   const [sessionId, setSessionId] = useState("");
-  const [statuses, setStatuses] = useState<
-    Record<string, { status: "hadir" | "izin" | "sakit" | "alpa"; note: string }>
-  >({});
   const [notice, setNotice] = useState("");
   const [loadError, setLoadError] = useState("");
   const [attendanceLoadError, setAttendanceLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadRetry, setLoadRetry] = useState(0);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
-  const [savingAttendance, setSavingAttendance] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [savingPlayerId, setSavingPlayerId] = useState("");
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const scanLockRef = useRef(false);
+  const lastScannedValueRef = useRef("");
   const [attendanceReload, setAttendanceReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       setLoading(true);
-      const [sessionResult, playerResult, groupResult, trainingGroupResult] = await Promise.all([
+      const [sessionResult, groupResult, trainingGroupResult] = await Promise.all([
         supabase
           .from("training_sessions")
           .select("id,session_date,start_time,end_time,age_group_id,training_group_id")
           .order("session_date", { ascending: false }),
-        supabase
-          .from("players")
-          .select("id,full_name,age_group_id,training_group_id")
-          .eq("status", "aktif")
-          .order("full_name"),
         supabase.from("age_groups").select("id,name").order("sort_order"),
         supabase.from("training_groups").select("id,name").order("name"),
       ]);
-      const error =
-        sessionResult.error ?? playerResult.error ?? groupResult.error ?? trainingGroupResult.error;
+      const error = sessionResult.error ?? groupResult.error ?? trainingGroupResult.error;
       if (cancelled) return;
       if (error) {
         setLoadError(messageError(error, "Data absensi gagal dimuat"));
@@ -1252,7 +1281,6 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
       }
       setLoadError("");
       setSessions(sessionResult.data ?? []);
-      setPlayers(playerResult.data ?? []);
       setGroups(groupResult.data ?? []);
       setTrainingGroups(trainingGroupResult.data ?? []);
       setLoading(false);
@@ -1264,50 +1292,54 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
 
   useEffect(() => {
     if (!sessionId) {
-      setStatuses({});
+      setPlayers([]);
+      setAttendanceRows([]);
       setAttendanceLoadError("");
       setAttendanceLoading(false);
+      setScannerOpen(false);
       return;
     }
     let cancelled = false;
     setAttendanceLoading(true);
     setAttendanceLoadError("");
-    setStatuses({});
-    void supabase
-      .from("attendance")
-      .select("player_id,status,note")
-      .eq("session_id", sessionId)
-      .then((result) => {
-        if (cancelled) return;
-        setAttendanceLoadError(
-          result.error ? messageError(result.error, "Riwayat absensi gagal dimuat") : "",
-        );
-        const restored: Record<
-          string,
-          { status: "hadir" | "izin" | "sakit" | "alpa"; note: string }
-        > = {};
-        for (const row of result.data ?? []) {
-          if (
-            row.status === "hadir" ||
-            row.status === "izin" ||
-            row.status === "sakit" ||
-            row.status === "alpa"
-          ) {
-            restored[row.player_id] = { status: row.status, note: row.note };
-          }
+    setScannerOpen(false);
+    void (async () => {
+      try {
+        const selectedSession = sessions.find((session) => session.id === sessionId);
+        if (!selectedSession) return;
+        let playerQuery = supabase
+          .from("players")
+          .select("id,full_name,age_group_id,training_group_id")
+          .eq("status", "aktif")
+          .eq("age_group_id", selectedSession.age_group_id)
+          .order("full_name");
+        if (selectedSession.training_group_id) {
+          playerQuery = playerQuery.eq("training_group_id", selectedSession.training_group_id);
         }
-        setStatuses(restored);
-        setAttendanceLoading(false);
-      })
-      .catch((error: unknown) => {
+        const [playerResult, attendanceResult] = await Promise.all([
+          playerQuery,
+          supabase
+            .from("attendance")
+            .select("id,player_id,status,recorded_at")
+            .eq("session_id", sessionId),
+        ]);
+        const error = playerResult.error ?? attendanceResult.error;
+        if (error) throw error;
         if (cancelled) return;
-        setAttendanceLoadError(messageError(error, "Riwayat absensi gagal dimuat"));
-        setAttendanceLoading(false);
-      });
+        setPlayers(playerResult.data ?? []);
+        setAttendanceRows(attendanceResult.data ?? []);
+      } catch (error) {
+        if (!cancelled) {
+          setAttendanceLoadError(messageError(error, "Roster atau rekap absensi gagal dimuat"));
+        }
+      } finally {
+        if (!cancelled) setAttendanceLoading(false);
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [attendanceReload, sessionId]);
+  }, [attendanceReload, sessionId, sessions]);
 
   const selected = sessions.find((session) => session.id === sessionId);
   const visiblePlayers = selected
@@ -1317,54 +1349,151 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
           (!selected.training_group_id || player.training_group_id === selected.training_group_id),
       )
     : [];
+  const attendanceByPlayer = new Map(attendanceRows.map((row) => [row.player_id, row]));
+  const summary = attendanceSummary(
+    visiblePlayers.map((player) => attendanceByPlayer.get(player.id)?.status ?? "belum_scan"),
+  );
+  const notScannedCount = visiblePlayers.filter(
+    (player) => !attendanceByPlayer.has(player.id),
+  ).length;
 
-  async function saveAttendance() {
-    if (!sessionId || loading || attendanceLoading || attendanceLoadError || savingAttendance) return;
-    const rows = visiblePlayers.map((player) => ({
-      session_id: sessionId,
-      player_id: player.id,
-      status: statuses[player.id]?.status ?? "hadir",
-      note: statuses[player.id]?.note ?? "",
-    }));
-    setSavingAttendance(true);
-    setNotice("");
-    try {
-      const result = await supabase
-        .from("attendance")
-        .upsert(rows, { onConflict: "session_id,player_id" });
-      setNotice(
-        result.error ? messageError(result.error, "Absensi gagal disimpan") : "Absensi tersimpan",
-      );
-    } catch (error) {
-      setNotice(messageError(error, "Absensi gagal disimpan"));
-    } finally {
-      setSavingAttendance(false);
-    }
-  }
-
-  function markAllPresent() {
-    setStatuses((current) => {
-      const next = { ...current };
-      for (const player of visiblePlayers) {
-        next[player.id] = { status: "hadir", note: current[player.id]?.note ?? "" };
+  const recordQrAttendance = useCallback(
+    async (value: string) => {
+      const playerId = attendanceQrPlayerId(value);
+      if (!playerId) {
+        setNotice("QR tidak dikenali. Gunakan QR pemain dari akun orang tua.");
+        return;
       }
-      return next;
-    });
+      const player = players.find((item) => item.id === playerId);
+      if (
+        !player ||
+        !selected ||
+        player.age_group_id !== selected.age_group_id ||
+        (selected.training_group_id && player.training_group_id !== selected.training_group_id)
+      ) {
+        setNotice("QR ini bukan pemain aktif pada sesi yang dipilih.");
+        return;
+      }
+      const existing = attendanceRows.find((row) => row.player_id === playerId);
+      if (existing) {
+        setNotice(`${player.full_name} sudah tercatat: ${existing.status}.`);
+        return;
+      }
+
+      setSavingPlayerId(playerId);
+      setNotice("");
+      try {
+        const result = await supabase
+          .from("attendance")
+          .insert({ session_id: sessionId, player_id: playerId, status: "hadir" })
+          .select("id,player_id,status,recorded_at")
+          .single();
+        if (result.error) {
+          if (result.error.code === "23505") {
+            setNotice(`${player.full_name} sudah tercatat untuk sesi ini.`);
+            setAttendanceReload((value) => value + 1);
+            return;
+          }
+          throw result.error;
+        }
+        setAttendanceRows((rows) => [...rows, result.data]);
+        setNotice(`${player.full_name} berhasil dicatat hadir.`);
+      } catch (error) {
+        setNotice(messageError(error, "Absensi gagal disimpan"));
+      } finally {
+        setSavingPlayerId("");
+      }
+    },
+    [attendanceRows, players, selected, sessionId],
+  );
+
+  const recordQrAttendanceRef = useRef(recordQrAttendance);
+  useEffect(() => {
+    recordQrAttendanceRef.current = recordQrAttendance;
+  }, [recordQrAttendance]);
+
+  useEffect(() => {
+    if (!scannerOpen || admin || !videoRef.current) return;
+    let active = true;
+    let controls: { stop: () => void } | undefined;
+    void import("@zxing/browser")
+      .then(({ BrowserQRCodeReader }) => {
+        if (!active || !videoRef.current) return;
+        const reader = new BrowserQRCodeReader();
+        return reader.decodeFromVideoDevice(undefined, videoRef.current, (result) => {
+          if (!result || scanLockRef.current) return;
+          const value = result.getText().trim();
+          if (value === lastScannedValueRef.current) return;
+          scanLockRef.current = true;
+          lastScannedValueRef.current = value;
+          void recordQrAttendanceRef.current(value).finally(() => {
+            window.setTimeout(() => {
+              scanLockRef.current = false;
+            }, 800);
+          });
+        });
+      })
+      .then((nextControls) => {
+        if (!nextControls) return;
+        controls = nextControls;
+        if (!active) controls.stop();
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setCameraError(messageError(error, "Kamera tidak dapat dibuka."));
+          setScannerOpen(false);
+        }
+      });
+    return () => {
+      active = false;
+      controls?.stop();
+    };
+  }, [admin, scannerOpen]);
+
+  function startScanner() {
+    scanLockRef.current = false;
+    lastScannedValueRef.current = "";
+    setCameraError("");
+    setScannerOpen(true);
   }
+
+  function stopScanner() {
+    setScannerOpen(false);
+    scanLockRef.current = false;
+  }
+
+  const attendanceStatusLabel: Record<string, string> = {
+    hadir: "Hadir",
+    izin: "Izin",
+    sakit: "Sakit",
+    alpa: "Alpa",
+  };
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ClipboardCheck className="size-5 text-primary" />
-          Absensi digital
+          {admin ? (
+            <ClipboardCheck className="size-5 text-primary" />
+          ) : (
+            <QrCode className="size-5 text-primary" />
+          )}
+          {admin ? "Rekap kehadiran" : "Absensi QR"}
         </CardTitle>
       </CardHeader>
       <CardContent>
         {loadError ? (
-          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
+          <div
+            role="alert"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive"
+          >
             <p>{loadError}</p>
-            <Button type="button" variant="outline" size="sm" onClick={() => setLoadRetry((value) => value + 1)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setLoadRetry((value) => value + 1)}
+            >
               Coba lagi
             </Button>
           </div>
@@ -1385,10 +1514,10 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
                 ? trainingGroups.find((group) => group.id === session.training_group_id)?.name
                 : null;
               const sessionLabel = [
-                session.session_date,
+                tanggal(session.session_date, "EEE, d MMM"),
                 groupName,
                 trainingGroupName,
-                `${session.start_time.slice(0, 5)}-${session.end_time.slice(0, 5)}`,
+                `${jam(session.start_time)}-${jam(session.end_time)}`,
               ]
                 .filter(Boolean)
                 .join(" · ");
@@ -1400,74 +1529,151 @@ export function AttendanceModule({ admin }: { admin: boolean }) {
             })}
           </select>
         </Field>
-        {loading ? (
-          <p className="mt-4 text-sm text-muted-foreground">Memuat sesi dan pemain...</p>
-        ) : loadError ? null : visiblePlayers.length === 0 ? (
-          <p className="mt-4 text-sm text-muted-foreground">Pilih sesi untuk menampilkan pemain.</p>
-        ) : (
-          <div className="mt-4 grid gap-2">
-            {visiblePlayers.map((player) => (
-              <div
-                key={player.id}
-                className="grid gap-2 rounded-md border p-3 sm:grid-cols-[1fr_180px_1fr]"
-              >
-                <strong className="self-center text-sm">{player.full_name}</strong>
-                <select
-                  value={statuses[player.id]?.status ?? "hadir"}
-                  disabled={attendanceLoading || Boolean(attendanceLoadError) || savingAttendance}
-                  onChange={(event) =>
-                    setStatuses((value) => ({
-                      ...value,
-                      [player.id]: {
-                        status: event.target.value as "hadir" | "izin" | "sakit" | "alpa",
-                        note: value[player.id]?.note ?? "",
-                      },
-                    }))
-                  }
-                  className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="hadir">Hadir</option>
-                  <option value="izin">Izin</option>
-                  <option value="sakit">Sakit</option>
-                  <option value="alpa">Alpa</option>
-                </select>
-                <Input
-                  value={statuses[player.id]?.note ?? ""}
-                  disabled={attendanceLoading || Boolean(attendanceLoadError) || savingAttendance}
-                  onChange={(event) =>
-                    setStatuses((value) => ({
-                      ...value,
-                      [player.id]: {
-                        status: value[player.id]?.status ?? "hadir",
-                        note: event.target.value,
-                      },
-                    }))
-                  }
-                  placeholder="Catatan"
-                />
-              </div>
-            ))}
-          </div>
-        )}
+        {!loading && !loadError && sessions.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Belum ada sesi latihan yang dapat diakses.
+          </p>
+        ) : null}
+        {!loading && !loadError && sessions.length > 0 && !sessionId ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            {admin
+              ? "Pilih sesi untuk melihat rekap kehadiran."
+              : "Pilih sesi latihan untuk mulai memindai QR pemain."}
+          </p>
+        ) : null}
+        <div className="mt-3 flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Muat ulang rekap sesi"
+            title="Muat ulang rekap sesi"
+            disabled={!sessionId || attendanceLoading}
+            onClick={() => setAttendanceReload((value) => value + 1)}
+          >
+            <RefreshCw className="size-4" />
+          </Button>
+        </div>
+        {loading ? <p className="mt-4 text-sm text-muted-foreground">Memuat sesi...</p> : null}
+        {attendanceLoading ? (
+          <p className="mt-4 text-sm text-muted-foreground">Memuat roster dan rekap sesi...</p>
+        ) : null}
         {attendanceLoadError ? (
-          <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
+          <div
+            role="alert"
+            className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive"
+          >
             <p>{attendanceLoadError}</p>
-            <Button type="button" variant="outline" size="sm" onClick={() => setAttendanceReload((value) => value + 1)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAttendanceReload((value) => value + 1)}
+            >
               Coba lagi
             </Button>
           </div>
         ) : null}
-        {visiblePlayers.length > 0 && !loading && !loadError ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={attendanceLoading || Boolean(attendanceLoadError) || savingAttendance} onClick={markAllPresent}>
-              Tandai semua hadir
-            </Button>
-            <Button disabled={attendanceLoading || Boolean(attendanceLoadError) || savingAttendance} onClick={() => void saveAttendance()}>
-              {savingAttendance ? "Menyimpan..." : "Simpan absensi"}
-            </Button>
-          </div>
+        {!loading && !attendanceLoading && sessionId && !attendanceLoadError ? (
+          visiblePlayers.length ? (
+            <>
+              <div className="mt-5 grid grid-cols-2 gap-3 border-y py-4 sm:grid-cols-4">
+                <div>
+                  <p className="text-xs text-muted-foreground">Roster</p>
+                  <p className="text-xl font-semibold tabular-nums">{summary.total}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Hadir</p>
+                  <p className="text-xl font-semibold tabular-nums">{summary.hadir}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Belum scan</p>
+                  <p className="text-xl font-semibold tabular-nums">{notScannedCount}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Persentase hadir</p>
+                  <p className="text-xl font-semibold tabular-nums">{summary.persenHadir}%</p>
+                </div>
+              </div>
+              {!admin ? (
+                <section className="mt-5 space-y-3" aria-label="Pemindai QR kehadiran">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="flex items-center gap-2 font-semibold">
+                        <QrCode className="size-4" />
+                        Scan QR pemain
+                      </h3>
+                      <p className="text-sm text-muted-foreground">
+                        Arahkan QR ke tengah kamera. Kamera tetap aktif untuk scan berikutnya.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant={scannerOpen ? "outline" : "default"}
+                      onClick={scannerOpen ? stopScanner : startScanner}
+                      disabled={Boolean(attendanceLoadError)}
+                    >
+                      {scannerOpen ? <Square className="size-4" /> : <Camera className="size-4" />}
+                      {scannerOpen ? "Hentikan scan" : "Mulai scan"}
+                    </Button>
+                  </div>
+                  {scannerOpen ? (
+                    <div className="aspect-video w-full max-w-xl overflow-hidden rounded-md bg-black">
+                      <video ref={videoRef} className="size-full object-cover" />
+                    </div>
+                  ) : null}
+                  {cameraError ? (
+                    <p role="alert" className="text-sm text-destructive">
+                      {cameraError}
+                    </p>
+                  ) : null}
+                </section>
+              ) : null}
+              <div className="mt-5 divide-y">
+                {visiblePlayers.map((player) => {
+                  const record = attendanceByPlayer.get(player.id);
+                  return (
+                    <div
+                      key={player.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium">{player.full_name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {record?.recorded_at
+                            ? `Dicatat ${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(record.recorded_at))}`
+                            : record
+                              ? "Waktu scan lama tidak tersedia"
+                              : "Belum ada scan kehadiran"}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 text-sm ${record?.status === "hadir" ? "text-emerald-700" : "text-muted-foreground"}`}
+                      >
+                        {record?.status === "hadir" ? <CheckCircle2 className="size-4" /> : null}
+                        {record
+                          ? (attendanceStatusLabel[record.status] ?? record.status)
+                          : "Belum scan"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <p className="mt-4 text-sm text-muted-foreground">
+              Tidak ada pemain aktif pada sesi ini.
+            </p>
+          )
         ) : null}
-        {notice ? <p className="mt-4 rounded-md bg-primary/5 p-3 text-sm">{notice}</p> : null}
+        {savingPlayerId ? (
+          <p className="mt-4 text-sm text-muted-foreground">Menyimpan scan...</p>
+        ) : null}
+        {notice ? (
+          <p role="status" className="mt-4 rounded-md bg-primary/5 p-3 text-sm">
+            {notice}
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   );

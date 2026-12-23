@@ -159,6 +159,8 @@ export type Database = {
           id: string
           note: string
           player_id: string
+          recorded_at: string | null
+          recorded_by: string | null
           session_id: string
           status: string
         }
@@ -167,6 +169,8 @@ export type Database = {
           id?: string
           note?: string
           player_id: string
+          recorded_at?: string | null
+          recorded_by?: string | null
           session_id: string
           status: string
         }
@@ -174,6 +178,8 @@ export type Database = {
           id?: string
           note?: string
           player_id?: string
+          recorded_at?: string | null
+          recorded_by?: string | null
           session_id?: string
           status?: string
         }
@@ -190,6 +196,13 @@ export type Database = {
             columns: ["session_id"]
             isOneToOne: false
             referencedRelation: "training_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]

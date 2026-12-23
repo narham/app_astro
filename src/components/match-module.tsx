@@ -69,36 +69,42 @@ export function MatchModule() {
   const [coaches, setCoaches] = useState<Array<{ coach_id: string; full_name: string }>>([]);
   const [coachDraft, setCoachDraft] = useState<Record<string, CoachDraft>>({});
   const [busy, setBusy] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
     setNotice("");
-    const [groupResult, matchResult] = await Promise.all([
-      supabase.from("age_groups").select("id,name").order("sort_order"),
-      supabase.from("matches").select("*").order("match_date").order("kickoff_time"),
-    ]);
-    if (groupResult.error || matchResult.error) {
-      setNotice(errorMessage(groupResult.error ?? matchResult.error, "Pertandingan gagal dimuat."));
-      return;
-    }
-    let visibleGroups = groupResult.data ?? [];
-    if (!auth.isAdmin && auth.user?.id) {
-      const { data: assignedGroupIds, error } = await supabase.rpc("my_match_age_group_ids");
-      if (error) {
-        setNotice(errorMessage(error, "Kelompok pelatih gagal dimuat."));
-        return;
+    try {
+      const [groupResult, matchResult] = await Promise.all([
+        supabase.from("age_groups").select("id,name").order("sort_order"),
+        supabase.from("matches").select("*").order("match_date").order("kickoff_time"),
+      ]);
+      const error = groupResult.error ?? matchResult.error;
+      if (error) throw error;
+      let visibleGroups = groupResult.data ?? [];
+      if (!auth.isAdmin && auth.user?.id) {
+        const { data: assignedGroupIds, error: assignmentError } =
+          await supabase.rpc("my_match_age_group_ids");
+        if (assignmentError) throw assignmentError;
+        const groupIds = new Set(assignedGroupIds ?? []);
+        visibleGroups = visibleGroups.filter((group) => groupIds.has(group.id));
       }
-      const groupIds = new Set(assignedGroupIds ?? []);
-      visibleGroups = visibleGroups.filter((group) => groupIds.has(group.id));
+      const groupNames = new Map(visibleGroups.map((group) => [group.id, group.name]));
+      setGroups(visibleGroups);
+      setMatches(
+        (matchResult.data ?? []).map((match) => ({
+          ...match,
+          age_group_name: groupNames.get(match.age_group_id) ?? "Kelompok umur",
+        })),
+      );
+    } catch (error) {
+      setLoadError(errorMessage(error, "Pertandingan gagal dimuat."));
+    } finally {
+      setLoading(false);
     }
-    const groupNames = new Map(visibleGroups.map((group) => [group.id, group.name]));
-    setGroups(visibleGroups);
-    setMatches(
-      (matchResult.data ?? []).map((match) => ({
-        ...match,
-        age_group_name: groupNames.get(match.age_group_id) ?? "Kelompok umur",
-      })),
-    );
   }, [auth.isAdmin, auth.user?.id]);
 
   useEffect(() => {
@@ -401,6 +407,9 @@ export function MatchModule() {
       {notice ? <p className="rounded-md border bg-muted p-3 text-sm">{notice}</p> : null}
       <DataTable
         rows={matches}
+        loading={loading}
+        loadError={loadError}
+        onRetry={() => void load()}
         rowKey={(match) => match.id}
         columns={columns}
         rowSearchText={(match) =>

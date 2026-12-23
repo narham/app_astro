@@ -147,14 +147,25 @@ function PpdbRegistration() {
           <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_280px]">
             <div className="space-y-6">
               <ol className="grid grid-cols-3 border-y border-border py-4 text-xs sm:text-sm" aria-label="Kelompok informasi pendaftaran">
-                {["Calon pemain", "Orang tua", "Pembayaran"].map((label, index) => (
-                  <li key={label} className="flex items-center gap-2 font-medium">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs text-secondary-foreground">{String(index + 1).padStart(2, "0")}</span>
-                    <span>{label}</span>
+                {[
+                  { label: "Calon pemain", target: "ppdb-calon-pemain" },
+                  { label: "Orang tua", target: "ppdb-orang-tua" },
+                  { label: "Pembayaran", target: "ppdb-pembayaran" },
+                ].map(({ label, target }, index) => (
+                  <li key={target} className="font-medium">
+                    <a
+                      href={`#${target}`}
+                      className="flex min-h-10 items-center gap-2 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs text-secondary-foreground">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span>{label}</span>
+                    </a>
                   </li>
                 ))}
               </ol>
-              <Card>
+              <Card id="ppdb-calon-pemain" className="scroll-mt-20">
                 <CardHeader><p className="text-xs font-semibold uppercase text-primary">01 / Identitas</p><CardTitle>Data Calon Pemain</CardTitle></CardHeader>
                 <CardContent className="grid gap-5 sm:grid-cols-2">
                   <Field label="Nama lengkap" htmlFor="child_name"><Input id="child_name" name="child_name" required /></Field>
@@ -175,7 +186,7 @@ function PpdbRegistration() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card id="ppdb-orang-tua" className="scroll-mt-20">
                 <CardHeader><p className="text-xs font-semibold uppercase text-primary">02 / Wali</p><CardTitle>Data Orang Tua</CardTitle></CardHeader>
                 <CardContent className="grid gap-5 sm:grid-cols-2">
                   <Field label="Nama orang tua/wali" htmlFor="parent_name"><Input id="parent_name" name="parent_name" required /></Field>
@@ -184,7 +195,7 @@ function PpdbRegistration() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card id="ppdb-pembayaran" className="scroll-mt-20">
                 <CardHeader><p className="text-xs font-semibold uppercase text-primary">03 / Administrasi</p><CardTitle>Pembayaran Pendaftaran</CardTitle></CardHeader>
                 <CardContent className="space-y-5">
                   <div className="grid gap-3 sm:grid-cols-2">

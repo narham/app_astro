@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -21,11 +22,26 @@ import { attendanceSummary } from "@/lib/rules";
 
 type Child = Pick<
   Tables<"players">,
-  "id" | "full_name" | "age_group_id" | "position" | "jersey_number" | "status" | "photo_path"
+  | "id"
+  | "full_name"
+  | "age_group_id"
+  | "training_group_id"
+  | "position"
+  | "jersey_number"
+  | "status"
+  | "photo_path"
+  | "joined_at"
 > & { age_group_name: string };
 type TrainingSession = Pick<
   Tables<"training_sessions">,
-  "id" | "age_group_id" | "session_date" | "start_time" | "end_time" | "location" | "topic"
+  | "id"
+  | "age_group_id"
+  | "training_group_id"
+  | "session_date"
+  | "start_time"
+  | "end_time"
+  | "location"
+  | "topic"
 >;
 type UpcomingMatch = Pick<
   Tables<"matches">,
@@ -42,7 +58,7 @@ type MatchLineup = Pick<
   Tables<"match_lineups">,
   "id" | "match_id" | "player_id" | "role" | "position" | "is_captain"
 >;
-type AttendanceRow = Pick<Tables<"attendance">, "id" | "player_id" | "status">;
+type AttendanceRow = Pick<Tables<"attendance">, "id" | "player_id" | "session_id" | "status">;
 type Assessment = Pick<
   Tables<"assessments">,
   "id" | "player_id" | "period" | "teknik" | "fisik" | "taktik" | "sikap" | "note"
@@ -129,7 +145,9 @@ export function ParentModule({ parentId }: { parentId: string }) {
 
     const playersResult = await supabase
       .from("players")
-      .select("id,full_name,age_group_id,position,jersey_number,status,photo_path")
+      .select(
+        "id,full_name,age_group_id,training_group_id,position,jersey_number,status,photo_path,joined_at",
+      )
       .in("id", playerIds)
       .order("full_name");
     if (playersResult.error) {
@@ -161,7 +179,7 @@ export function ParentModule({ parentId }: { parentId: string }) {
       ageGroupIds.length
         ? supabase
             .from("training_sessions")
-            .select("id,age_group_id,session_date,start_time,end_time,location,topic")
+            .select("id,age_group_id,training_group_id,session_date,start_time,end_time,location,topic")
             .in("age_group_id", ageGroupIds)
             .order("session_date", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
@@ -175,7 +193,7 @@ export function ParentModule({ parentId }: { parentId: string }) {
             .order("match_date")
             .order("kickoff_time")
         : Promise.resolve({ data: [], error: null }),
-      supabase.from("attendance").select("id,player_id,status").in("player_id", playerIds),
+      supabase.from("attendance").select("id,player_id,session_id,status").in("player_id", playerIds),
       supabase
         .from("assessments")
         .select("id,player_id,period,teknik,fisik,taktik,sikap,note")
@@ -279,7 +297,12 @@ export function ParentModule({ parentId }: { parentId: string }) {
     ? data.matches.filter((match) => match.age_group_id === selectedChild.age_group_id)
     : [];
   const selectedSessions = selectedChild
-    ? data.sessions.filter((session) => session.age_group_id === selectedChild.age_group_id)
+    ? data.sessions.filter(
+        (session) =>
+          session.age_group_id === selectedChild.age_group_id &&
+          (!session.training_group_id ||
+            session.training_group_id === selectedChild.training_group_id),
+      )
     : [];
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -292,7 +315,22 @@ export function ParentModule({ parentId }: { parentId: string }) {
   const childAttendance = selectedChild
     ? data.attendance.filter((row) => row.player_id === selectedChild.id)
     : [];
-  const attendance = attendanceSummary(childAttendance.map((row) => row.status));
+  const attendanceCutoff = new Date();
+  attendanceCutoff.setHours(0, 0, 0, 0);
+  const completedSessions = selectedChild
+    ? selectedSessions.filter(
+        (session) =>
+          session.session_date >= selectedChild.joined_at &&
+          localDay(session.session_date) < attendanceCutoff,
+      )
+    : [];
+  const attendanceBySession = new Map(childAttendance.map((row) => [row.session_id, row.status]));
+  const attendance = attendanceSummary(
+    completedSessions.map((session) => attendanceBySession.get(session.id) ?? "belum_scan"),
+  );
+  const attendanceNotRecorded = completedSessions.filter(
+    (session) => !attendanceBySession.has(session.id),
+  ).length;
   const childAssessments = selectedChild
     ? data.assessments.filter((row) => row.player_id === selectedChild.id)
     : [];
@@ -498,6 +536,23 @@ export function ParentModule({ parentId }: { parentId: string }) {
                       {selectedChild.jersey_number ? ` · No. ${selectedChild.jersey_number}` : ""}
                     </p>
                   </div>
+                  {selectedChild.status === "aktif" ? (
+                    <div className="flex shrink-0 items-center gap-3 border-t pt-4 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+                      <QRCodeSVG
+                        value={`astro-player:${selectedChild.id}`}
+                        size={112}
+                        level="M"
+                        marginSize={2}
+                        aria-label={`QR kehadiran ${selectedChild.full_name}`}
+                      />
+                      <div className="max-w-32 text-xs">
+                        <p className="font-semibold">QR Kehadiran</p>
+                        <p className="mt-1 text-muted-foreground">
+                          Tunjukkan kepada pelatih saat latihan.
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -629,7 +684,7 @@ export function ParentModule({ parentId }: { parentId: string }) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {childAttendance.length ? (
+                  {attendance.total ? (
                     <>
                       <p className="text-3xl font-semibold tabular-nums">
                         {attendance.persenHadir}%
@@ -637,7 +692,8 @@ export function ParentModule({ parentId }: { parentId: string }) {
                       <p className="mt-2 text-sm text-muted-foreground">
                         {ATTENDANCE_LABEL.hadir} {attendance.hadir}/{attendance.total} ·{" "}
                         {ATTENDANCE_LABEL.izin} {attendance.izin} · {ATTENDANCE_LABEL.sakit}{" "}
-                        {attendance.sakit} · {ATTENDANCE_LABEL.alpa} {attendance.alpa}
+                        {attendance.sakit} · {ATTENDANCE_LABEL.alpa} {attendance.alpa} · Belum
+                        tercatat {attendanceNotRecorded}
                       </p>
                     </>
                   ) : (
@@ -738,6 +794,9 @@ export function ParentModule({ parentId }: { parentId: string }) {
             <CardContent>
               <DataTable
                 rows={data.invoices}
+                loading={loading}
+                loadError={loadErrors.find((error) => error.startsWith("Tagihan SPP:")) ?? ""}
+                onRetry={() => void load()}
                 rowKey={(invoice) => invoice.id}
                 columns={invoiceColumns}
                 rowSearchText={(invoice) =>
