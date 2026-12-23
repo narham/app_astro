@@ -20,6 +20,7 @@ import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/fo
 import { acceptPpdb, updateAccount } from "@/lib/admin.functions";
 import {
   AdminContentModule,
+  PaymentGatewayModule,
   PlayerAdminModule,
   TrainingModule,
   AttendanceModule,
@@ -193,6 +194,7 @@ function AppWorkspace() {
               <TabsTrigger value="absensi">Absensi</TabsTrigger>
               <TabsTrigger value="rapor">Rapor</TabsTrigger>
               <TabsTrigger value="spp">SPP</TabsTrigger>
+              <TabsTrigger value="gateway">Gateway</TabsTrigger>
             </TabsList>
             <TabsContent value="ringkasan">
               <div className="grid gap-4 sm:grid-cols-3">
@@ -336,6 +338,9 @@ function AppWorkspace() {
             </TabsContent>
             <TabsContent value="spp" className="mt-6">
               <FeeAdminModule />
+            </TabsContent>
+            <TabsContent value="gateway" className="mt-6">
+              <PaymentGatewayModule />
             </TabsContent>
           </Tabs>
         ) : auth.isCoach ? (

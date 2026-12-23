@@ -4,5 +4,5 @@
 - [ ] Tahap 2: beranda, profil, berita, dokumentasi sudah ada; pengelolaan profil, berita, dan album melalui Admin sudah tersedia
 - [x] Tahap 3: formulir dan pelacakan /ppdb serta /ppdb/status sudah tersedia; pemeriksaan admin, pembuatan pemain, dan akun orang tua masih menunggu UI panel admin
 - [ ] Tahap 4: kelompok/pemain, jadwal, absensi, dan rapor sudah tersedia; integrasi lanjutan dan pengujian per peran masih berlangsung
-- [ ] Tahap 5: pembayaran online (menunggu pilihan penyedia pembayaran dari pemilik)
+- [ ] Tahap 5: modul pengaturan payment gateway, QRIS, dan Virtual Account sudah tersedia; pemrosesan transaksi/webhook menunggu penyedia, rekening resmi, dan Lovable Secrets
 - [ ] Isi asli dari pemilik: profil, visi misi, kontak, rekening, besaran biaya
