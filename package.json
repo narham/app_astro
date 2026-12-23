@@ -11,7 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "stress:seed": "bun scripts/stress-test-data.ts seed",
+    "stress:verify": "bun scripts/stress-test-data.ts verify",
+    "stress:cleanup": "bun scripts/stress-test-data.ts cleanup"
   },
   "overrides": {
     "rolldown": "1.2.1",

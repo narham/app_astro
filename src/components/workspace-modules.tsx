@@ -6,18 +6,27 @@ import {
   CreditCard,
   Newspaper,
   QrCode,
+  Search,
   Settings2,
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadPrivate, uploadPublic, signedUrl, checkFile } from "@/lib/files";
-import { rupiah, slugify, bulan } from "@/lib/format";
+import { rupiah, slugify, bulan, tanggal } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Field } from "@/components/field";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 type PaymentGatewayConfig = {
   enabled: boolean;
@@ -522,30 +531,61 @@ export function PlayerAdminModule() {
     [],
   );
   const [players, setPlayers] = useState<
-    Array<{ id: string; full_name: string; age_group_id: string | null; status: string }>
+    Array<{
+      id: string;
+      full_name: string;
+      birth_date: string;
+      birth_place: string;
+      gender: string;
+      position: string;
+      jersey_number: number | null;
+      photo_path: string | null;
+      age_group_id: string | null;
+      address: string;
+      school: string;
+      status: string;
+      joined_at: string;
+    }>
   >([]);
+  const [playerPhotos, setPlayerPhotos] = useState<Record<string, string>>({});
   const [coaches, setCoaches] = useState<Array<{ id: string; full_name: string; email: string }>>(
     [],
   );
-  const [parents, setParents] = useState<Array<{ id: string; full_name: string; email: string }>>(
-    [],
-  );
+  const [parents, setParents] = useState<
+    Array<{ id: string; full_name: string; email: string; phone: string }>
+  >([]);
   const [relations, setRelations] = useState<
     Array<{ id: string; parent_id: string; player_id: string }>
   >([]);
+  const [playerSearch, setPlayerSearch] = useState("");
   const [notice, setNotice] = useState("");
 
   async function load() {
     const [groupResult, playerResult, profileResult, relationResult, roleResult] =
       await Promise.all([
         supabase.from("age_groups").select("id,name,description").order("sort_order"),
-        supabase.from("players").select("id,full_name,age_group_id,status").order("full_name"),
-        supabase.from("profiles").select("id,full_name,email").eq("status", "active"),
+        supabase
+          .from("players")
+          .select(
+            "id,full_name,birth_date,birth_place,gender,position,jersey_number,photo_path,age_group_id,address,school,status,joined_at",
+          )
+          .order("full_name"),
+        supabase.from("profiles").select("id,full_name,email,phone").eq("status", "active"),
         supabase.from("parent_players").select("id,parent_id,player_id"),
         supabase.from("user_roles").select("user_id,role"),
       ]);
+    const playerRows = playerResult.data ?? [];
     setGroups(groupResult.data ?? []);
-    setPlayers(playerResult.data ?? []);
+    setPlayers(playerRows);
+    const photoEntries: Array<[string, string]> = [];
+    await Promise.all(
+      playerRows.map(async (player) => {
+        if (!player.photo_path) return;
+        const url = await signedUrl(player.photo_path);
+        if (url) photoEntries.push([player.id, url]);
+      }),
+    );
+    setPlayerPhotos(Object.fromEntries(photoEntries));
     const roleRows = roleResult.data ?? [];
     const coachIds = new Set(
       roleRows.filter((row) => row.role === "pelatih").map((row) => row.user_id),
@@ -641,6 +681,52 @@ export function PlayerAdminModule() {
     );
   }
 
+  const searchTerm = playerSearch.trim().toLocaleLowerCase("id-ID");
+  const parentById = new Map(parents.map((parent) => [parent.id, parent]));
+  const parentIdsByPlayer = new Map<string, string[]>();
+  for (const relation of relations) {
+    const parentIds = parentIdsByPlayer.get(relation.player_id) ?? [];
+    parentIds.push(relation.parent_id);
+    parentIdsByPlayer.set(relation.player_id, parentIds);
+  }
+  const parentsForPlayer = (playerId: string) =>
+    (parentIdsByPlayer.get(playerId) ?? [])
+      .map((parentId) => parentById.get(parentId))
+      .filter((parent) => parent !== undefined);
+  const filteredPlayers = players.filter((player) => {
+    if (!searchTerm) return true;
+    const parentText = parentsForPlayer(player.id)
+      .map((parent) => `${parent.full_name} ${parent.email} ${parent.phone}`)
+      .join(" ");
+    return [
+      player.full_name,
+      player.birth_date,
+      player.birth_place,
+      player.position,
+      player.school,
+      player.address,
+      player.status,
+      parentText,
+    ]
+      .join(" ")
+      .toLocaleLowerCase("id-ID")
+      .includes(searchTerm);
+  });
+  const unassignedPlayers = filteredPlayers.filter((player) => !player.age_group_id);
+  const ageGroupSections = [
+    ...groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      players: filteredPlayers.filter((player) => player.age_group_id === group.id),
+    })),
+    ...(unassignedPlayers.length
+      ? [{ id: "unassigned", name: "Tanpa kelompok umur", players: unassignedPlayers }]
+      : []),
+  ];
+  const visibleAgeGroupSections = searchTerm
+    ? ageGroupSections.filter((group) => group.players.length > 0)
+    : ageGroupSections;
+
   return (
     <div className="grid gap-6">
       <Card>
@@ -731,16 +817,125 @@ export function PlayerAdminModule() {
               <Button type="submit">Tambah pemain</Button>
             </div>
           </form>
-          <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {players.map((player) => (
-              <div key={player.id} className="rounded-md border p-3">
-                <p className="font-semibold">{player.full_name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {groups.find((group) => group.id === player.age_group_id)?.name ??
-                    "Tanpa kelompok"}{" "}
-                  · {player.status}
-                </p>
+          <div className="mt-6 space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative w-full sm:max-w-sm">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={playerSearch}
+                  onChange={(event) => setPlayerSearch(event.target.value)}
+                  placeholder="Cari pemain, sekolah, atau orang tua"
+                  aria-label="Cari pemain"
+                  className="pl-9"
+                />
               </div>
+              <p className="text-sm text-muted-foreground">
+                {filteredPlayers.length} dari {players.length} pemain
+              </p>
+            </div>
+            {visibleAgeGroupSections.length === 0 ? (
+              <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+                Tidak ada pemain yang cocok dengan pencarian.
+              </p>
+            ) : null}
+            {visibleAgeGroupSections.map((group) => (
+              <section key={group.id} className="space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h3 className="font-semibold">{group.name}</h3>
+                  <span className="text-sm text-muted-foreground">
+                    {group.players.length} pemain
+                  </span>
+                </div>
+                {group.players.length === 0 ? (
+                  <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                    Belum ada pemain di kelompok ini.
+                  </p>
+                ) : (
+                  <div className="overflow-hidden rounded-md border">
+                    <Table className="min-w-[1050px]">
+                      <TableHeader>
+                        <TableRow className="bg-muted/40 hover:bg-muted/40">
+                          <TableHead>Pemain</TableHead>
+                          <TableHead>Lahir</TableHead>
+                          <TableHead>Posisi</TableHead>
+                          <TableHead>No. punggung</TableHead>
+                          <TableHead>Sekolah</TableHead>
+                          <TableHead>Orang tua</TableHead>
+                          <TableHead>Bergabung</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {group.players.map((player) => {
+                          const playerParents = parentsForPlayer(player.id);
+                          return (
+                            <TableRow key={player.id}>
+                              <TableCell>
+                                <div className="flex items-center gap-3">
+                                  {playerPhotos[player.id] ? (
+                                    <img
+                                      src={playerPhotos[player.id]}
+                                      alt={`Foto ${player.full_name}`}
+                                      className="size-9 shrink-0 rounded-md object-cover"
+                                    />
+                                  ) : (
+                                    <div
+                                      aria-hidden="true"
+                                      className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-sm font-semibold"
+                                    >
+                                      {player.full_name.slice(0, 1).toUpperCase()}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <p className="font-medium">{player.full_name}</p>
+                                    <p className="max-w-56 truncate text-xs text-muted-foreground">
+                                      {player.address || "Alamat belum diisi"}
+                                    </p>
+                                  </div>
+                                </div>
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap">
+                                <p>{tanggal(player.birth_date, "d MMM yyyy")}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {player.birth_place} ·{" "}
+                                  {player.gender === "P" ? "Perempuan" : "Laki-laki"}
+                                </p>
+                              </TableCell>
+                              <TableCell>{player.position || "-"}</TableCell>
+                              <TableCell>{player.jersey_number ?? "-"}</TableCell>
+                              <TableCell>{player.school || "-"}</TableCell>
+                              <TableCell>
+                                {playerParents.length ? (
+                                  <div className="space-y-1">
+                                    {playerParents.map((parent) => (
+                                      <div key={parent.id}>
+                                        <p>{parent.full_name || parent.email}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                          {parent.phone || "Tanpa telepon"}
+                                        </p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">Belum tertaut</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap">
+                                {tanggal(player.joined_at, "d MMM yyyy")}
+                              </TableCell>
+                              <TableCell>
+                                <span className="rounded-sm bg-muted px-2 py-1 text-xs">
+                                  {player.status === "aktif" ? "Aktif" : "Nonaktif"}
+                                </span>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </section>
             ))}
           </div>
         </CardContent>

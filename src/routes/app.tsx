@@ -13,6 +13,14 @@ import { PageHero, SiteLayout } from "@/components/site-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
@@ -73,7 +81,14 @@ function AppWorkspace() {
   const [busyId, setBusyId] = useState("");
   const [accountNotice, setAccountNotice] = useState("");
   const [activeAccounts, setActiveAccounts] = useState<
-    Array<{ id: string; full_name: string; email: string; role: string }>
+    Array<{
+      id: string;
+      full_name: string;
+      email: string;
+      phone: string;
+      roles: string[];
+      linkedPlayers: string[];
+    }>
   >([]);
   const [tempPassword, setTempPassword] = useState("");
   const [ppdbNotice, setPpdbNotice] = useState("");
@@ -93,6 +108,8 @@ function AppWorkspace() {
       groupRows,
       activeRoleRows,
       activeProfileRows,
+      parentLinkRows,
+      playerRows,
     ] = await Promise.all([
       supabase
         .from("ppdb_applications")
@@ -117,7 +134,9 @@ function AppWorkspace() {
         .order("created_at", { ascending: false }),
       supabase.from("age_groups").select("id,name").order("sort_order"),
       supabase.from("user_roles").select("user_id,role"),
-      supabase.from("profiles").select("id,full_name,email").eq("status", "active"),
+      supabase.from("profiles").select("id,full_name,email,phone").eq("status", "active"),
+      supabase.from("parent_players").select("parent_id,player_id"),
+      supabase.from("players").select("id,full_name"),
     ]);
     setCounts({
       applications: applicationCount.count ?? 0,
@@ -127,11 +146,31 @@ function AppWorkspace() {
     setPendingAccounts(accountRows.data ?? []);
     setApplications(applicationRows.data ?? []);
     setAgeGroups(groupRows.data ?? []);
-    const roleMap = new Map((activeRoleRows.data ?? []).map((row) => [row.user_id, row.role]));
+    const roleMap = new Map<string, string[]>();
+    for (const row of activeRoleRows.data ?? []) {
+      const roles = roleMap.get(row.user_id) ?? [];
+      roles.push(row.role);
+      roleMap.set(row.user_id, roles);
+    }
+    const playerNames = new Map(
+      (playerRows.data ?? []).map((player) => [player.id, player.full_name]),
+    );
+    const linkedPlayerIds = new Map<string, string[]>();
+    for (const link of parentLinkRows.data ?? []) {
+      const playerIds = linkedPlayerIds.get(link.parent_id) ?? [];
+      playerIds.push(link.player_id);
+      linkedPlayerIds.set(link.parent_id, playerIds);
+    }
     setActiveAccounts(
       (activeProfileRows.data ?? [])
-        .map((profile) => ({ ...profile, role: roleMap.get(profile.id) ?? "" }))
-        .filter((profile) => profile.role),
+        .map((profile) => ({
+          ...profile,
+          roles: roleMap.get(profile.id) ?? [],
+          linkedPlayers: (linkedPlayerIds.get(profile.id) ?? [])
+            .map((playerId) => playerNames.get(playerId))
+            .filter((name): name is string => Boolean(name)),
+        }))
+        .filter((profile) => profile.roles.length > 0),
     );
     setSelectedGroupIds((current) => {
       const next = { ...current };
@@ -551,38 +590,47 @@ function AppWorkspace() {
                         Tidak ada akun menunggu persetujuan.
                       </p>
                     ) : (
-                      <div className="grid gap-4">
-                        {pendingAccounts.map((account) => (
-                          <Card key={account.id}>
-                            <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                              <div>
-                                <p className="font-semibold">
+                      <div className="overflow-hidden rounded-md border">
+                        <Table className="min-w-[760px]">
+                          <TableHeader>
+                            <TableRow className="bg-muted/40 hover:bg-muted/40">
+                              <TableHead>Nama</TableHead>
+                              <TableHead>Email</TableHead>
+                              <TableHead>Telepon</TableHead>
+                              <TableHead>Tindakan</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {pendingAccounts.map((account) => (
+                              <TableRow key={account.id}>
+                                <TableCell className="font-medium">
                                   {account.full_name || account.email}
-                                </p>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                  {account.email} · {account.phone || "Tanpa telepon"}
-                                </p>
-                              </div>
-                              <div className="flex gap-2">
-                                <Button
-                                  size="sm"
-                                  disabled={busyId === account.id}
-                                  onClick={() => void approveAccount(account.id)}
-                                >
-                                  Setujui
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={busyId === account.id}
-                                  onClick={() => void rejectAccount(account.id)}
-                                >
-                                  Tolak
-                                </Button>
-                              </div>
-                            </CardContent>
-                          </Card>
-                        ))}
+                                </TableCell>
+                                <TableCell>{account.email}</TableCell>
+                                <TableCell>{account.phone || "-"}</TableCell>
+                                <TableCell>
+                                  <div className="flex gap-2">
+                                    <Button
+                                      size="sm"
+                                      disabled={busyId === account.id}
+                                      onClick={() => void approveAccount(account.id)}
+                                    >
+                                      Setujui
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={busyId === account.id}
+                                      onClick={() => void rejectAccount(account.id)}
+                                    >
+                                      Tolak
+                                    </Button>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
                       </div>
                     )}
                   </CardContent>
@@ -596,35 +644,69 @@ function AppWorkspace() {
                     {activeAccounts.length === 0 ? (
                       <p className="text-sm text-muted-foreground">Belum ada akun aktif.</p>
                     ) : (
-                      <div className="grid gap-3">
-                        {activeAccounts.map((account) => (
-                          <div
-                            key={account.id}
-                            className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between"
-                          >
-                            <div>
-                              <p className="font-semibold">{account.full_name || account.email}</p>
-                              <p className="text-sm text-muted-foreground">
-                                {account.email} · {ROLE_LABEL[account.role] ?? account.role}
-                              </p>
-                            </div>
-                            {account.role !== "admin" ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busyId === account.id}
-                                onClick={() =>
-                                  void revokeAccountRole(
-                                    account.id,
-                                    account.role as "pelatih" | "orang_tua",
-                                  )
-                                }
-                              >
-                                Cabut peran
-                              </Button>
-                            ) : null}
-                          </div>
-                        ))}
+                      <div className="overflow-hidden rounded-md border">
+                        <Table className="min-w-[1050px]">
+                          <TableHeader>
+                            <TableRow className="bg-muted/40 hover:bg-muted/40">
+                              <TableHead>Nama</TableHead>
+                              <TableHead>Email</TableHead>
+                              <TableHead>Telepon</TableHead>
+                              <TableHead>Peran</TableHead>
+                              <TableHead>Pemain tertaut</TableHead>
+                              <TableHead>Tindakan</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {activeAccounts.map((account) => (
+                              <TableRow key={account.id}>
+                                <TableCell className="font-medium">
+                                  {account.full_name || account.email}
+                                </TableCell>
+                                <TableCell>{account.email}</TableCell>
+                                <TableCell>{account.phone || "-"}</TableCell>
+                                <TableCell>
+                                  <div className="flex flex-wrap gap-1">
+                                    {account.roles.map((role) => (
+                                      <span
+                                        key={`${account.id}-${role}`}
+                                        className="rounded-sm bg-muted px-2 py-1 text-xs"
+                                      >
+                                        {ROLE_LABEL[role] ?? role}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </TableCell>
+                                <TableCell className="max-w-64 whitespace-normal">
+                                  {account.roles.includes("orang_tua")
+                                    ? account.linkedPlayers.join(", ") || "Belum tertaut"
+                                    : "-"}
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex flex-wrap gap-2">
+                                    {account.roles
+                                      .filter((role) => role !== "admin")
+                                      .map((role) => (
+                                        <Button
+                                          key={`${account.id}-revoke-${role}`}
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={busyId === account.id}
+                                          onClick={() =>
+                                            void revokeAccountRole(
+                                              account.id,
+                                              role as "pelatih" | "orang_tua",
+                                            )
+                                          }
+                                        >
+                                          Cabut {ROLE_LABEL[role] ?? role}
+                                        </Button>
+                                      ))}
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
                       </div>
                     )}
                   </CardContent>
