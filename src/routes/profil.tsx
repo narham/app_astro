@@ -27,23 +27,27 @@ function ProfilPage() {
   return (
     <SiteLayout>
       <PageHero title="Profil SSB" subtitle={s.tagline} />
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.6fr_1fr]">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.6fr_1fr] md:gap-16">
         <div className="space-y-10">
           <section>
-            <h2 className="font-display text-2xl font-bold uppercase">Tentang Kami</h2>
+            <p className="text-xs font-semibold uppercase text-primary">01 / Identitas</p>
+            <h2 className="mt-2 font-display text-2xl font-semibold">Tentang Kami</h2>
             <p className="mt-3 whitespace-pre-line leading-relaxed text-muted-foreground">{s.about}</p>
           </section>
-          <section className="rounded-lg border-l-4 border-gold bg-accent p-6">
-            <h2 className="font-display text-2xl font-bold uppercase">Visi</h2>
+          <section className="border-y border-border py-7">
+            <p className="text-xs font-semibold uppercase text-gold-foreground">02 / Arah</p>
+            <h2 className="mt-2 font-display text-2xl font-semibold">Visi</h2>
             <p className="mt-3 whitespace-pre-line leading-relaxed text-accent-foreground">{s.vision}</p>
           </section>
           <section>
-            <h2 className="font-display text-2xl font-bold uppercase">Misi</h2>
+            <p className="text-xs font-semibold uppercase text-primary">03 / Komitmen</p>
+            <h2 className="mt-2 font-display text-2xl font-semibold">Misi</h2>
             <p className="mt-3 whitespace-pre-line leading-relaxed text-muted-foreground">{s.mission}</p>
           </section>
         </div>
-        <aside className="h-fit rounded-lg border border-border bg-card p-6 shadow-card">
-          <h2 className="font-display text-xl font-bold uppercase">Kontak</h2>
+        <aside className="h-fit border-t-2 border-primary bg-card p-5 sm:p-6">
+          <p className="text-xs font-semibold uppercase text-primary">Hubungi kami</p>
+          <h2 className="mt-2 font-display text-xl font-semibold">Kontak</h2>
           <ul className="mt-4 space-y-4 text-sm">
             <li className="flex gap-3">
               <MapPin className="size-5 shrink-0 text-primary" />

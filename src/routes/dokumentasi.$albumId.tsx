@@ -44,11 +44,12 @@ function AlbumPage() {
   const { data } = useSuspenseQuery(albumQuery(albumId));
   return (
     <SiteLayout>
-      <div className="mx-auto max-w-6xl px-4 py-12">
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
         <Link to="/dokumentasi" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
           <ArrowLeft className="size-4" /> Semua album
         </Link>
-        <h1 className="mt-6 font-display text-4xl font-bold uppercase">{data.album.title}</h1>
+        <p className="mt-8 text-xs font-semibold uppercase text-primary">Dokumentasi klub</p>
+        <h1 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">{data.album.title}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{tanggal(data.album.event_date)}</p>
         {data.album.description ? <p className="mt-4 max-w-3xl text-muted-foreground">{data.album.description}</p> : null}
         {data.photos.length === 0 ? (
@@ -56,7 +57,7 @@ function AlbumPage() {
         ) : (
           <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
             {data.photos.map((p) => (
-              <figure key={p.id} className="overflow-hidden rounded-lg bg-muted">
+              <figure key={p.id} className="overflow-hidden rounded-sm border border-border bg-card">
                 <a href={p.url} target="_blank" rel="noreferrer">
                   <img src={p.url} alt={p.caption || data.album.title} loading="lazy" className="aspect-square w-full object-cover" />
                 </a>

@@ -37,12 +37,12 @@ function BeritaPage() {
                 key={p.id}
                 to="/berita/$slug"
                 params={{ slug: p.slug }}
-                className="group overflow-hidden rounded-lg border border-border bg-card transition-shadow hover:shadow-card"
+                className="group overflow-hidden rounded-sm border border-border bg-card transition-colors hover:border-primary/40"
               >
                 {p.cover_url ? (
                   <img src={p.cover_url} alt="" loading="lazy" className="aspect-video w-full object-cover" />
                 ) : (
-                  <div className="bg-hero aspect-video" />
+                  <div className="bg-hero aspect-video border-b border-gold/20" />
                 )}
                 <div className="p-5">
                   <p className="text-xs text-muted-foreground">{tanggal(p.published_at)}</p>

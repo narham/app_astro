@@ -134,8 +134,16 @@ function PpdbRegistration() {
         ) : (
           <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_280px]">
             <div className="space-y-6">
+              <ol className="grid grid-cols-3 border-y border-border py-4 text-xs sm:text-sm" aria-label="Kelompok informasi pendaftaran">
+                {["Calon pemain", "Orang tua", "Pembayaran"].map((label, index) => (
+                  <li key={label} className="flex items-center gap-2 font-medium">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs text-secondary-foreground">{String(index + 1).padStart(2, "0")}</span>
+                    <span>{label}</span>
+                  </li>
+                ))}
+              </ol>
               <Card>
-                <CardHeader><CardTitle>Data Calon Pemain</CardTitle></CardHeader>
+                <CardHeader><p className="text-xs font-semibold uppercase text-primary">01 / Identitas</p><CardTitle>Data Calon Pemain</CardTitle></CardHeader>
                 <CardContent className="grid gap-5 sm:grid-cols-2">
                   <Field name="child_name" label="Nama lengkap" required />
                   <Field name="birth_place" label="Tempat lahir" required />
@@ -156,7 +164,7 @@ function PpdbRegistration() {
               </Card>
 
               <Card>
-                <CardHeader><CardTitle>Data Orang Tua</CardTitle></CardHeader>
+                <CardHeader><p className="text-xs font-semibold uppercase text-primary">02 / Wali</p><CardTitle>Data Orang Tua</CardTitle></CardHeader>
                 <CardContent className="grid gap-5 sm:grid-cols-2">
                   <Field name="parent_name" label="Nama orang tua/wali" required />
                   <Field name="parent_email" label="Email" type="email" required />
@@ -165,7 +173,7 @@ function PpdbRegistration() {
               </Card>
 
               <Card>
-                <CardHeader><CardTitle>Pembayaran Pendaftaran</CardTitle></CardHeader>
+                <CardHeader><p className="text-xs font-semibold uppercase text-primary">03 / Administrasi</p><CardTitle>Pembayaran Pendaftaran</CardTitle></CardHeader>
                 <CardContent className="space-y-5">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="flex cursor-pointer items-start gap-3 rounded-md border p-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
@@ -189,7 +197,7 @@ function PpdbRegistration() {
               <Card>
                 <CardHeader><CardTitle>Ringkasan</CardTitle></CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between gap-4"><span className="text-sm text-muted-foreground">Biaya pendaftaran</span><strong>{rupiah(settings.registration_fee)}</strong></div>
+                  <div className="flex items-center justify-between gap-4"><span className="text-sm text-muted-foreground">Biaya pendaftaran</span><strong className="tabular-nums">{rupiah(settings.registration_fee)}</strong></div>
                   {error ? <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p> : null}
                   <Button type="submit" className="w-full" disabled={submitting}><Upload className="size-4" />{submitting ? "Mengirim..." : "Kirim Pendaftaran"}</Button>
                   <p className="text-xs leading-relaxed text-muted-foreground">Dokumen disimpan tertutup dan hanya dapat diakses oleh pengurus berwenang.</p>

@@ -39,16 +39,17 @@ function BeritaDetail() {
   const { data: post } = useSuspenseQuery(postQuery(slug));
   return (
     <SiteLayout>
-      <article className="mx-auto max-w-3xl px-4 py-12">
+      <article className="mx-auto max-w-3xl px-4 py-10 sm:py-14">
         <Link to="/berita" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
           <ArrowLeft className="size-4" /> Semua berita
         </Link>
-        <p className="mt-6 text-sm text-muted-foreground">{tanggal(post.published_at)}</p>
-        <h1 className="mt-2 font-display text-4xl font-bold leading-tight md:text-5xl">{post.title}</h1>
+        <p className="mt-8 text-xs font-semibold uppercase text-primary">Berita klub</p>
+        <p className="mt-2 text-sm text-muted-foreground">{tanggal(post.published_at)}</p>
+        <h1 className="mt-2 font-display text-3xl font-semibold leading-tight sm:text-4xl md:text-5xl">{post.title}</h1>
         {post.cover_url ? (
-          <img src={post.cover_url} alt="" fetchPriority="high" className="mt-8 aspect-video w-full rounded-lg object-cover" />
+          <img src={post.cover_url} alt="" fetchPriority="high" className="mt-8 aspect-video w-full rounded-sm object-cover" />
         ) : null}
-        <div className="mt-8 whitespace-pre-line text-lg leading-relaxed">{post.content}</div>
+        <div className="mt-8 whitespace-pre-line text-base leading-8 sm:text-lg">{post.content}</div>
       </article>
     </SiteLayout>
   );

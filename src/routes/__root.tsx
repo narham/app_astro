@@ -83,15 +83,28 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "theme-color", content: "#352d2b" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "SSB Astro" },
       { title: "SSB Astro M.E Makassar" },
-      { name: "description", content: "Sekolah sepak bola SSB Astro M.E Makassar: informasi, dokumentasi, pendaftaran online, dan ruang internal pemain, pelatih, serta orang tua." },
+      {
+        name: "description",
+        content:
+          "Sekolah sepak bola SSB Astro M.E Makassar: informasi, dokumentasi, pendaftaran online, dan ruang internal pemain, pelatih, serta orang tua.",
+      },
       { name: "author", content: "SSB Astro M.E Makassar" },
       { property: "og:title", content: "SSB Astro M.E Makassar" },
-      { property: "og:description", content: "Sekolah sepak bola SSB Astro M.E Makassar: informasi, dokumentasi, dan pendaftaran online." },
+      {
+        property: "og:description",
+        content:
+          "Sekolah sepak bola SSB Astro M.E Makassar: informasi, dokumentasi, dan pendaftaran online.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/pwa-192.png" },
       {
         rel: "stylesheet",
         href: appCss,

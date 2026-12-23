@@ -15,6 +15,13 @@
       "when": 1797942258129,
       "tag": "0001_public_media_read",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798034700000,
+      "tag": "0002_match_center_public_data",
+      "breakpoints": true
     }
   ]
 }

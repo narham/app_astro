@@ -5,20 +5,23 @@ import {
   ClipboardCheck,
   CreditCard,
   Newspaper,
+  Plus,
   QrCode,
-  Search,
   Settings2,
+  Trophy,
   Users,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadPrivate, uploadPublic, signedUrl, checkFile } from "@/lib/files";
 import { rupiah, slugify, bulan, tanggal } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Field } from "@/components/field";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -540,6 +543,7 @@ export function PlayerAdminModule() {
       position: string;
       jersey_number: number | null;
       photo_path: string | null;
+      public_photo_path: string | null;
       age_group_id: string | null;
       address: string;
       school: string;
@@ -547,6 +551,11 @@ export function PlayerAdminModule() {
       joined_at: string;
     }>
   >([]);
+  const [editingPlayer, setEditingPlayer] = useState<(typeof players)[number] | null>(null);
+  const [playerDialogOpen, setPlayerDialogOpen] = useState(false);
+  const [playerGroupFilter, setPlayerGroupFilter] = useState("all");
+  const [playerStatusFilter, setPlayerStatusFilter] = useState("all");
+  const [busyPlayerId, setBusyPlayerId] = useState("");
   const [playerPhotos, setPlayerPhotos] = useState<Record<string, string>>({});
   const [coaches, setCoaches] = useState<Array<{ id: string; full_name: string; email: string }>>(
     [],
@@ -557,7 +566,6 @@ export function PlayerAdminModule() {
   const [relations, setRelations] = useState<
     Array<{ id: string; parent_id: string; player_id: string }>
   >([]);
-  const [playerSearch, setPlayerSearch] = useState("");
   const [notice, setNotice] = useState("");
 
   async function load() {
@@ -567,7 +575,7 @@ export function PlayerAdminModule() {
         supabase
           .from("players")
           .select(
-            "id,full_name,birth_date,birth_place,gender,position,jersey_number,photo_path,age_group_id,address,school,status,joined_at",
+            "id,full_name,birth_date,birth_place,gender,position,jersey_number,photo_path,public_photo_path,age_group_id,address,school,status,joined_at",
           )
           .order("full_name"),
         supabase.from("profiles").select("id,full_name,email,phone").eq("status", "active"),
@@ -625,7 +633,7 @@ export function PlayerAdminModule() {
   async function savePlayer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const result = await supabase.from("players").insert({
+    const values = {
       full_name: String(data.get("full_name") ?? ""),
       birth_date: String(data.get("birth_date") ?? ""),
       birth_place: String(data.get("birth_place") ?? ""),
@@ -635,13 +643,138 @@ export function PlayerAdminModule() {
       address: String(data.get("address") ?? ""),
       school: String(data.get("school") ?? ""),
       jersey_number: Number(data.get("jersey_number") || 0) || null,
-    });
-    setNotice(
-      result.error ? messageError(result.error, "Pemain gagal ditambahkan") : "Pemain ditambahkan",
-    );
-    if (!result.error) {
+    };
+    const photoFile = data.get("photo") as File | null;
+    if (photoFile && photoFile.size > 0) {
+      const fileError = checkFile(photoFile, false);
+      if (fileError) {
+        setNotice(fileError);
+        return;
+      }
+    }
+    setBusyPlayerId(editingPlayer?.id ?? "new");
+    setNotice("");
+    try {
+      let photoPath = editingPlayer?.photo_path ?? null;
+      if (editingPlayer) {
+        if (photoFile && photoFile.size > 0) {
+          photoPath = await uploadPrivate("players", editingPlayer.id, photoFile);
+        }
+        await updatePlayer(editingPlayer.id, { ...values, photo_path: photoPath });
+      } else {
+        const { data: inserted, error } = await supabase
+          .from("players")
+          .insert({ ...values, photo_path: null })
+          .select("id")
+          .single();
+        if (error) throw error;
+        if (photoFile && photoFile.size > 0) {
+          photoPath = await uploadPrivate("players", inserted.id, photoFile);
+          await updatePlayer(inserted.id, { ...values, photo_path: photoPath });
+        }
+      }
+      setNotice(
+        editingPlayer ? "Data pemain berhasil diperbarui." : "Pemain berhasil ditambahkan.",
+      );
       event.currentTarget.reset();
+      setPlayerDialogOpen(false);
+      setEditingPlayer(null);
       await load();
+    } catch (error) {
+      setNotice(messageError(error, "Data pemain gagal disimpan."));
+    } finally {
+      setBusyPlayerId("");
+    }
+  }
+
+  async function updatePlayer(
+    id: string,
+    values: {
+      full_name: string;
+      birth_date: string;
+      birth_place: string;
+      gender: "L" | "P";
+      position: string;
+      age_group_id: string | null;
+      address: string;
+      school: string;
+      jersey_number: number | null;
+      photo_path: string | null;
+    },
+  ) {
+    const result = await supabase.from("players").update(values).eq("id", id);
+    if (result.error) throw result.error;
+  }
+
+  async function setPlayerStatus(player: (typeof players)[number]) {
+    const status = player.status === "aktif" ? "nonaktif" : "aktif";
+    setBusyPlayerId(player.id);
+    const result = await supabase.from("players").update({ status }).eq("id", player.id);
+    setNotice(
+      result.error
+        ? messageError(result.error, "Status pemain gagal diperbarui.")
+        : `Pemain ${status === "aktif" ? "diaktifkan" : "dinonaktifkan"}.`,
+    );
+    if (!result.error) await load();
+    setBusyPlayerId("");
+  }
+
+  async function deletePlayer(player: (typeof players)[number]) {
+    setBusyPlayerId(player.id);
+    const result = await supabase.from("players").delete().eq("id", player.id);
+    setNotice(
+      result.error
+        ? messageError(result.error, "Pemain gagal dihapus.")
+        : "Pemain berhasil dihapus.",
+    );
+    if (!result.error) await load();
+    setBusyPlayerId("");
+  }
+
+  async function setPublicPlayerPhoto(player: (typeof players)[number]) {
+    setBusyPlayerId(player.id);
+    setNotice("");
+    try {
+      if (player.public_photo_path) {
+        const { error: removeError } = await supabase.storage
+          .from("public-media")
+          .remove([player.public_photo_path]);
+        if (removeError) throw removeError;
+        const { error } = await supabase
+          .from("players")
+          .update({ public_photo_path: null })
+          .eq("id", player.id);
+        if (error) throw error;
+        setNotice(`Foto publik ${player.full_name} disembunyikan.`);
+      } else {
+        if (!player.photo_path) throw new Error("Pemain belum memiliki foto privat.");
+        const privateUrl = await signedUrl(player.photo_path);
+        if (!privateUrl) throw new Error("Foto privat tidak dapat dibuka.");
+        const response = await fetch(privateUrl);
+        if (!response.ok) throw new Error("Foto privat gagal diunduh.");
+        const blob = await response.blob();
+        const extension = blob.type.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "jpg";
+        const file = new File([blob], `foto-${player.id}.${extension}`, {
+          type: blob.type || "image/jpeg",
+        });
+        const fileError = checkFile(file, false);
+        if (fileError) throw new Error(fileError);
+        const uploaded = await uploadPublic(`players/${player.id}`, file);
+        const { error } = await supabase
+          .from("players")
+          .update({ public_photo_path: uploaded.path })
+          .eq("id", player.id);
+        if (error) {
+          await supabase.storage.from("public-media").remove([uploaded.path]);
+          throw error;
+        }
+        setNotice(`Foto ${player.full_name} sekarang tampil di web.`);
+      }
+      await load();
+    } catch (error) {
+      setNotice(messageError(error, "Foto publik gagal diperbarui."));
+    } finally {
+      setBusyPlayerId("");
     }
   }
 
@@ -681,7 +814,6 @@ export function PlayerAdminModule() {
     );
   }
 
-  const searchTerm = playerSearch.trim().toLocaleLowerCase("id-ID");
   const parentById = new Map(parents.map((parent) => [parent.id, parent]));
   const parentIdsByPlayer = new Map<string, string[]>();
   for (const relation of relations) {
@@ -693,39 +825,114 @@ export function PlayerAdminModule() {
     (parentIdsByPlayer.get(playerId) ?? [])
       .map((parentId) => parentById.get(parentId))
       .filter((parent) => parent !== undefined);
-  const filteredPlayers = players.filter((player) => {
-    if (!searchTerm) return true;
-    const parentText = parentsForPlayer(player.id)
-      .map((parent) => `${parent.full_name} ${parent.email} ${parent.phone}`)
-      .join(" ");
-    return [
-      player.full_name,
-      player.birth_date,
-      player.birth_place,
-      player.position,
-      player.school,
-      player.address,
-      player.status,
-      parentText,
-    ]
-      .join(" ")
-      .toLocaleLowerCase("id-ID")
-      .includes(searchTerm);
-  });
-  const unassignedPlayers = filteredPlayers.filter((player) => !player.age_group_id);
-  const ageGroupSections = [
-    ...groups.map((group) => ({
-      id: group.id,
-      name: group.name,
-      players: filteredPlayers.filter((player) => player.age_group_id === group.id),
-    })),
-    ...(unassignedPlayers.length
-      ? [{ id: "unassigned", name: "Tanpa kelompok umur", players: unassignedPlayers }]
-      : []),
+  const playerColumns: DataTableColumn<(typeof players)[number]>[] = [
+    {
+      id: "full_name",
+      header: "Pemain",
+      cell: (player) => (
+        <div className="flex items-center gap-3">
+          {playerPhotos[player.id] ? (
+            <img
+              src={playerPhotos[player.id]}
+              alt={`Foto ${player.full_name}`}
+              className="size-9 shrink-0 rounded-md object-cover"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-sm font-semibold"
+            >
+              {player.full_name.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0">
+            <p className="font-medium">{player.full_name}</p>
+            <p className="max-w-56 truncate text-xs text-muted-foreground">
+              {player.address || "Alamat belum diisi"}
+            </p>
+          </div>
+        </div>
+      ),
+      sortValue: (player) => player.full_name,
+    },
+    {
+      id: "age_group_id",
+      header: "Kelompok umur",
+      cell: (player) =>
+        groups.find((group) => group.id === player.age_group_id)?.name ?? "Tanpa kelompok",
+      sortValue: (player) => groups.find((group) => group.id === player.age_group_id)?.name ?? "",
+    },
+    {
+      id: "birth_date",
+      header: "Lahir",
+      cell: (player) => (
+        <>
+          <p>{tanggal(player.birth_date, "d MMM yyyy")}</p>
+          <p className="text-xs text-muted-foreground">
+            {player.birth_place} · {player.gender === "P" ? "Perempuan" : "Laki-laki"}
+          </p>
+        </>
+      ),
+      sortValue: (player) => player.birth_date,
+    },
+    {
+      id: "position",
+      header: "Posisi",
+      cell: (player) => player.position || "-",
+      sortValue: (player) => player.position,
+    },
+    {
+      id: "jersey_number",
+      header: "No. punggung",
+      cell: (player) => player.jersey_number ?? "-",
+      sortValue: (player) => player.jersey_number,
+    },
+    {
+      id: "school",
+      header: "Sekolah",
+      cell: (player) => player.school || "-",
+      sortValue: (player) => player.school,
+    },
+    {
+      id: "parents",
+      header: "Orang tua",
+      cell: (player) => {
+        const playerParents = parentsForPlayer(player.id);
+        return playerParents.length ? (
+          playerParents.map((parent) => (
+            <p key={parent.id}>
+              {parent.full_name || parent.email} · {parent.phone || "Tanpa telepon"}
+            </p>
+          ))
+        ) : (
+          <span className="text-muted-foreground">Belum tertaut</span>
+        );
+      },
+      sortValue: (player) =>
+        parentsForPlayer(player.id)
+          .map((parent) => parent.full_name)
+          .join(", "),
+      className: "max-w-64 whitespace-normal",
+    },
+    {
+      id: "joined_at",
+      header: "Bergabung",
+      cell: (player) => tanggal(player.joined_at, "d MMM yyyy"),
+      sortValue: (player) => player.joined_at,
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (player) => (player.status === "aktif" ? "Aktif" : "Nonaktif"),
+      sortValue: (player) => player.status,
+    },
+    {
+      id: "public_photo_path",
+      header: "Foto publik",
+      cell: (player) => (player.public_photo_path ? "Tampil" : "Tidak tampil"),
+      sortValue: (player) => (player.public_photo_path ? "Tampil" : "Tidak tampil"),
+    },
   ];
-  const visibleAgeGroupSections = searchTerm
-    ? ageGroupSections.filter((group) => group.players.length > 0)
-    : ageGroupSections;
 
   return (
     <div className="grid gap-6">
@@ -761,26 +968,157 @@ export function PlayerAdminModule() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="size-5 text-primary" />
-            Tambah pemain
-          </CardTitle>
+          <CardTitle>Daftar pemain</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={savePlayer} className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nama pemain" htmlFor="full_name">
-              <Input id="full_name" name="full_name" required />
+          <DataTable
+            rows={players}
+            rowKey={(player) => player.id}
+            columns={playerColumns}
+            mobileCard={(player) => (
+              <div className="space-y-3">
+                {playerColumns[0]?.cell(player)}
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                  {playerColumns.slice(1).map((column) => (
+                    <div key={column.id} className={column.id === "parents" ? "col-span-2" : ""}>
+                      <dt className="text-xs text-muted-foreground">{column.header}</dt>
+                      <dd>{column.cell(player)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+            rowSearchText={(player) =>
+              `${player.full_name} ${player.birth_date} ${player.birth_place} ${player.position} ${player.school} ${player.address} ${player.status} ${parentsForPlayer(
+                player.id,
+              )
+                .map((parent) => `${parent.full_name} ${parent.email} ${parent.phone}`)
+                .join(" ")}`
+            }
+            searchPlaceholder="Cari pemain, sekolah, atau orang tua"
+            filters={[
+              {
+                id: "age_group_id",
+                label: "Kelompok umur",
+                value: playerGroupFilter,
+                onChange: setPlayerGroupFilter,
+                options: [
+                  { value: "all", label: "Semua kelompok" },
+                  { value: "none", label: "Tanpa kelompok" },
+                  ...groups.map((group) => ({ value: group.id, label: group.name })),
+                ],
+                getValue: (player) => player.age_group_id ?? "none",
+              },
+              {
+                id: "status",
+                label: "Status",
+                value: playerStatusFilter,
+                onChange: setPlayerStatusFilter,
+                options: [
+                  { value: "all", label: "Semua status" },
+                  { value: "aktif", label: "Aktif" },
+                  { value: "nonaktif", label: "Nonaktif" },
+                ],
+              },
+            ]}
+            toolbar={
+              <Button
+                onClick={() => {
+                  setEditingPlayer(null);
+                  setPlayerDialogOpen(true);
+                }}
+              >
+                <Plus className="size-4" />
+                Tambah pemain
+              </Button>
+            }
+            primaryActions={(player) => [
+              {
+                label: "Ubah data",
+                onSelect: () => {
+                  setEditingPlayer(player);
+                  setPlayerDialogOpen(true);
+                },
+              },
+            ]}
+            actions={(player) => [
+              {
+                label: player.status === "aktif" ? "Nonaktifkan" : "Aktifkan",
+                disabled: busyPlayerId === player.id,
+                onSelect: () => void setPlayerStatus(player),
+              },
+              {
+                label: player.public_photo_path
+                  ? "Sembunyikan foto publik"
+                  : "Tampilkan foto publik",
+                disabled:
+                  busyPlayerId === player.id || (!player.photo_path && !player.public_photo_path),
+                onSelect: () => void setPublicPlayerPhoto(player),
+              },
+              {
+                label: "Hapus pemain",
+                destructive: true,
+                disabled: busyPlayerId === player.id,
+                confirm: {
+                  title: "Hapus data pemain?",
+                  description: `Data ${player.full_name} akan dihapus permanen.`,
+                  confirmLabel: "Hapus pemain",
+                },
+                onSelect: () => void deletePlayer(player),
+              },
+            ]}
+            emptyTitle="Belum ada pemain"
+            emptyDescription="Pemain yang terdaftar akan muncul di tabel ini."
+          />
+        </CardContent>
+      </Card>
+
+      <Dialog
+        open={playerDialogOpen}
+        onOpenChange={(open) => {
+          setPlayerDialogOpen(open);
+          if (!open) setEditingPlayer(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{editingPlayer ? "Ubah data pemain" : "Tambah pemain"}</DialogTitle>
+          </DialogHeader>
+          <form
+            key={editingPlayer?.id ?? "new-player"}
+            onSubmit={savePlayer}
+            className="grid gap-3 sm:grid-cols-2"
+          >
+            <Field label="Nama pemain" htmlFor="player_full_name">
+              <Input
+                id="player_full_name"
+                name="full_name"
+                defaultValue={editingPlayer?.full_name}
+                required
+              />
             </Field>
-            <Field label="Tanggal lahir" htmlFor="birth_date">
-              <Input id="birth_date" name="birth_date" type="date" required />
+            <Field label="Tanggal lahir" htmlFor="player_birth_date">
+              <Input
+                id="player_birth_date"
+                name="birth_date"
+                type="date"
+                defaultValue={editingPlayer?.birth_date}
+                required
+              />
             </Field>
-            <Field label="Tempat lahir" htmlFor="birth_place">
-              <Input id="birth_place" name="birth_place" required />
+            <Field label="Tempat lahir" htmlFor="player_birth_place">
+              <Input
+                id="player_birth_place"
+                name="birth_place"
+                defaultValue={editingPlayer?.birth_place}
+                required
+              />
             </Field>
             <Field label="Kelompok umur" htmlFor="player_group">
               <select
                 id="player_group"
                 name="age_group_id"
+                defaultValue={editingPlayer?.age_group_id ?? ""}
                 className="h-10 rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="">Belum ditentukan</option>
@@ -791,155 +1129,50 @@ export function PlayerAdminModule() {
                 ))}
               </select>
             </Field>
-            <Field label="Jenis kelamin" htmlFor="gender">
+            <Field label="Jenis kelamin" htmlFor="player_gender">
               <select
-                id="gender"
+                id="player_gender"
                 name="gender"
+                defaultValue={editingPlayer?.gender ?? "L"}
                 className="h-10 rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="L">Laki-laki</option>
                 <option value="P">Perempuan</option>
               </select>
             </Field>
-            <Field label="Posisi" htmlFor="position">
-              <Input id="position" name="position" />
+            <Field label="Posisi" htmlFor="player_position">
+              <Input id="player_position" name="position" defaultValue={editingPlayer?.position} />
             </Field>
-            <Field label="Nomor punggung" htmlFor="jersey_number">
-              <Input id="jersey_number" name="jersey_number" type="number" min="1" />
+            <Field label="Nomor punggung" htmlFor="player_jersey_number">
+              <Input
+                id="player_jersey_number"
+                name="jersey_number"
+                type="number"
+                min="1"
+                defaultValue={editingPlayer?.jersey_number ?? ""}
+              />
             </Field>
-            <Field label="Sekolah" htmlFor="school">
-              <Input id="school" name="school" />
+            <Field label="Sekolah" htmlFor="player_school">
+              <Input id="player_school" name="school" defaultValue={editingPlayer?.school} />
             </Field>
-            <Field label="Alamat" htmlFor="address">
-              <Input id="address" name="address" />
+            <Field label="Alamat" htmlFor="player_address">
+              <Input id="player_address" name="address" defaultValue={editingPlayer?.address} />
+            </Field>
+            <Field label="Foto pemain" htmlFor="player_photo">
+              <Input id="player_photo" name="photo" type="file" accept="image/*" />
             </Field>
             <div className="sm:col-span-2">
-              <Button type="submit">Tambah pemain</Button>
+              <Button type="submit" disabled={Boolean(busyPlayerId)}>
+                {busyPlayerId
+                  ? "Menyimpan..."
+                  : editingPlayer
+                    ? "Simpan perubahan"
+                    : "Tambah pemain"}
+              </Button>
             </div>
           </form>
-          <div className="mt-6 space-y-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="relative w-full sm:max-w-sm">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={playerSearch}
-                  onChange={(event) => setPlayerSearch(event.target.value)}
-                  placeholder="Cari pemain, sekolah, atau orang tua"
-                  aria-label="Cari pemain"
-                  className="pl-9"
-                />
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {filteredPlayers.length} dari {players.length} pemain
-              </p>
-            </div>
-            {visibleAgeGroupSections.length === 0 ? (
-              <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-                Tidak ada pemain yang cocok dengan pencarian.
-              </p>
-            ) : null}
-            {visibleAgeGroupSections.map((group) => (
-              <section key={group.id} className="space-y-2">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="font-semibold">{group.name}</h3>
-                  <span className="text-sm text-muted-foreground">
-                    {group.players.length} pemain
-                  </span>
-                </div>
-                {group.players.length === 0 ? (
-                  <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-                    Belum ada pemain di kelompok ini.
-                  </p>
-                ) : (
-                  <div className="overflow-hidden rounded-md border">
-                    <Table className="min-w-[1050px]">
-                      <TableHeader>
-                        <TableRow className="bg-muted/40 hover:bg-muted/40">
-                          <TableHead>Pemain</TableHead>
-                          <TableHead>Lahir</TableHead>
-                          <TableHead>Posisi</TableHead>
-                          <TableHead>No. punggung</TableHead>
-                          <TableHead>Sekolah</TableHead>
-                          <TableHead>Orang tua</TableHead>
-                          <TableHead>Bergabung</TableHead>
-                          <TableHead>Status</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {group.players.map((player) => {
-                          const playerParents = parentsForPlayer(player.id);
-                          return (
-                            <TableRow key={player.id}>
-                              <TableCell>
-                                <div className="flex items-center gap-3">
-                                  {playerPhotos[player.id] ? (
-                                    <img
-                                      src={playerPhotos[player.id]}
-                                      alt={`Foto ${player.full_name}`}
-                                      className="size-9 shrink-0 rounded-md object-cover"
-                                    />
-                                  ) : (
-                                    <div
-                                      aria-hidden="true"
-                                      className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-sm font-semibold"
-                                    >
-                                      {player.full_name.slice(0, 1).toUpperCase()}
-                                    </div>
-                                  )}
-                                  <div className="min-w-0">
-                                    <p className="font-medium">{player.full_name}</p>
-                                    <p className="max-w-56 truncate text-xs text-muted-foreground">
-                                      {player.address || "Alamat belum diisi"}
-                                    </p>
-                                  </div>
-                                </div>
-                              </TableCell>
-                              <TableCell className="whitespace-nowrap">
-                                <p>{tanggal(player.birth_date, "d MMM yyyy")}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {player.birth_place} ·{" "}
-                                  {player.gender === "P" ? "Perempuan" : "Laki-laki"}
-                                </p>
-                              </TableCell>
-                              <TableCell>{player.position || "-"}</TableCell>
-                              <TableCell>{player.jersey_number ?? "-"}</TableCell>
-                              <TableCell>{player.school || "-"}</TableCell>
-                              <TableCell>
-                                {playerParents.length ? (
-                                  <div className="space-y-1">
-                                    {playerParents.map((parent) => (
-                                      <div key={parent.id}>
-                                        <p>{parent.full_name || parent.email}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                          {parent.phone || "Tanpa telepon"}
-                                        </p>
-                                      </div>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <span className="text-muted-foreground">Belum tertaut</span>
-                                )}
-                              </TableCell>
-                              <TableCell className="whitespace-nowrap">
-                                {tanggal(player.joined_at, "d MMM yyyy")}
-                              </TableCell>
-                              <TableCell>
-                                <span className="rounded-sm bg-muted px-2 py-1 text-xs">
-                                  {player.status === "aktif" ? "Aktif" : "Nonaktif"}
-                                </span>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
-              </section>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardHeader>
@@ -1949,7 +2182,8 @@ export function FeeAdminModule() {
 
 export function ParentModule({ parentId }: { parentId: string }) {
   const [data, setData] = useState<{
-    children: Array<{ id: string; full_name: string }>;
+    children: Array<{ id: string; full_name: string; age_group_id: string | null }>;
+    groups: Array<{ id: string; name: string }>;
     sessions: Array<{
       id: string;
       session_date: string;
@@ -1957,6 +2191,24 @@ export function ParentModule({ parentId }: { parentId: string }) {
       end_time: string;
       location: string;
       topic: string;
+    }>;
+    matches: Array<{
+      id: string;
+      age_group_id: string;
+      match_date: string;
+      kickoff_time: string;
+      type: string;
+      competition: string;
+      opponent: string;
+      venue: string;
+    }>;
+    matchLineups: Array<{
+      id: string;
+      match_id: string;
+      player_id: string;
+      role: string;
+      position: string;
+      is_captain: boolean;
     }>;
     attendance: Array<{ id: string; player_id: string; status: string }>;
     assessments: Array<{
@@ -1976,7 +2228,16 @@ export function ParentModule({ parentId }: { parentId: string }) {
       amount: number;
       status: string;
     }>;
-  }>({ children: [], sessions: [], attendance: [], assessments: [], invoices: [] });
+  }>({
+    children: [],
+    groups: [],
+    sessions: [],
+    matches: [],
+    matchLineups: [],
+    attendance: [],
+    assessments: [],
+    invoices: [],
+  });
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
@@ -1986,38 +2247,73 @@ export function ParentModule({ parentId }: { parentId: string }) {
       .eq("parent_id", parentId);
     const ids = (relation.data ?? []).map((row) => row.player_id);
     if (ids.length === 0) {
-      setData({ children: [], sessions: [], attendance: [], assessments: [], invoices: [] });
+      setData({
+        children: [],
+        groups: [],
+        sessions: [],
+        matches: [],
+        matchLineups: [],
+        attendance: [],
+        assessments: [],
+        invoices: [],
+      });
       return;
     }
-    const [children, attendance, assessments, invoices] = await Promise.all([
-      supabase.from("players").select("id,full_name").in("id", ids),
-      supabase.from("attendance").select("id,player_id,status").in("player_id", ids),
-      supabase
-        .from("assessments")
-        .select("id,player_id,period,teknik,fisik,taktik,sikap,note")
-        .in("player_id", ids)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("fee_invoices")
-        .select("id,player_id,period,amount,status")
-        .in("player_id", ids)
-        .order("period", { ascending: false }),
-    ]);
+    const children = await supabase
+      .from("players")
+      .select("id,full_name,age_group_id")
+      .in("id", ids);
     const childRows = children.data ?? [];
-    const ageGroups = await supabase.from("players").select("age_group_id").in("id", ids);
     const groupIds = [
-      ...new Set((ageGroups.data ?? []).map((row) => row.age_group_id).filter(Boolean)),
+      ...new Set(childRows.map((row) => row.age_group_id).filter(Boolean)),
     ] as string[];
-    const sessions = groupIds.length
-      ? await supabase
-          .from("training_sessions")
-          .select("id,session_date,start_time,end_time,location,topic")
-          .in("age_group_id", groupIds)
-          .order("session_date", { ascending: false })
-      : { data: [] };
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const [attendance, assessments, invoices, groups, sessions, matches, matchLineups] =
+      await Promise.all([
+        supabase.from("attendance").select("id,player_id,status").in("player_id", ids),
+        supabase
+          .from("assessments")
+          .select("id,player_id,period,teknik,fisik,taktik,sikap,note")
+          .in("player_id", ids)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("fee_invoices")
+          .select("id,player_id,period,amount,status")
+          .in("player_id", ids)
+          .order("period", { ascending: false }),
+        groupIds.length
+          ? supabase.from("age_groups").select("id,name").in("id", groupIds)
+          : Promise.resolve({ data: [], error: null }),
+        groupIds.length
+          ? supabase
+              .from("training_sessions")
+              .select("id,session_date,start_time,end_time,location,topic,age_group_id")
+              .in("age_group_id", groupIds)
+              .order("session_date", { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+        groupIds.length
+          ? supabase
+              .from("matches")
+              .select("id,age_group_id,match_date,kickoff_time,type,competition,opponent,venue")
+              .in("age_group_id", groupIds)
+              .eq("status", "dijadwalkan")
+              .gte("match_date", today)
+              .order("match_date")
+              .order("kickoff_time")
+              .limit(8)
+          : Promise.resolve({ data: [], error: null }),
+        supabase
+          .from("match_lineups")
+          .select("id,match_id,player_id,role,position,is_captain")
+          .in("player_id", ids),
+      ]);
     setData({
       children: childRows,
+      groups: groups.data ?? [],
       sessions: sessions.data ?? [],
+      matches: matches.data ?? [],
+      matchLineups: matchLineups.data ?? [],
       attendance: attendance.data ?? [],
       assessments: assessments.data ?? [],
       invoices: invoices.data ?? [],
@@ -2063,6 +2359,74 @@ export function ParentModule({ parentId }: { parentId: string }) {
               </span>
             ))}
           </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Trophy className="size-5 text-primary" />
+            Pertandingan anak berikutnya
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {data.matches.length ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {data.matches.map((match) => {
+                const matchLineups = data.matchLineups.filter(
+                  (lineup) => lineup.match_id === match.id,
+                );
+                return (
+                  <div key={match.id} className="rounded-md border p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold">SSB Astro M.E · {match.opponent}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {tanggal(match.match_date, "d MMM yyyy")} ·{" "}
+                          {match.kickoff_time.slice(0, 5)} ·{" "}
+                          {match.venue || "Tempat belum ditentukan"}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {data.groups.find((group) => group.id === match.age_group_id)?.name ??
+                            "Kelompok umur"}{" "}
+                          · {match.type === "resmi" ? "Resmi" : "Uji coba"}
+                        </p>
+                      </div>
+                    </div>
+                    {matchLineups.length ? (
+                      <div className="mt-3 border-t pt-3">
+                        <p className="text-xs font-semibold uppercase text-primary">
+                          Anak masuk susunan
+                        </p>
+                        <div className="mt-2 grid gap-2">
+                          {matchLineups.map((lineup) => (
+                            <p key={lineup.id} className="text-sm">
+                              <strong>
+                                {
+                                  data.children.find((child) => child.id === lineup.player_id)
+                                    ?.full_name
+                                }
+                              </strong>
+                              <span className="text-muted-foreground">
+                                {` · ${lineup.role === "inti" ? "Pemain inti" : "Cadangan"}${lineup.position ? ` · ${lineup.position}` : ""}${lineup.is_captain ? " · Kapten" : ""}`}
+                              </span>
+                            </p>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="mt-3 border-t pt-3 text-sm text-muted-foreground">
+                        Belum masuk susunan tim.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Belum ada pertandingan mendatang untuk kelompok anak.
+            </p>
+          )}
         </CardContent>
       </Card>
       <Card>

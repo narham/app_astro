@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertCircle, ArrowRight, Upload } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, Copy, Upload } from "lucide-react";
 import { PageHero, SiteLayout } from "@/components/site-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +41,18 @@ function PpdbStatus() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<StatusData | null>(null);
   const [lookup, setLookup] = useState({ code: "", birth_date: "" });
+  const [copied, setCopied] = useState(false);
+
+  async function copyRegistrationCode() {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result.reg_code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError("Kode pendaftaran tidak dapat disalin di perangkat ini.");
+    }
+  }
 
   async function handleLookup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,12 +123,39 @@ function PpdbStatus() {
             <CardContent className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Info label="Nama calon pemain" value={result.child_name} />
-                <Info label="Kode pendaftaran" value={result.reg_code} />
+                <div className="rounded-sm border border-gold/40 bg-accent/40 p-4">
+                  <p className="text-xs text-muted-foreground">Kode pendaftaran</p>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <p className="min-w-0 break-all font-mono font-bold tabular-nums">{result.reg_code}</p>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => void copyRegistrationCode()} aria-label="Salin kode pendaftaran">
+                      {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                    </Button>
+                  </div>
+                </div>
                 <Info label="Tanggal daftar" value={tanggal(result.created_at)} />
                 <Info label="Status seleksi" value={PPDB_STATUS_LABEL[result.status] ?? result.status} />
                 <Info label="Status pembayaran" value={PAYMENT_STATUS_LABEL[result.payment_status] ?? result.payment_status} />
                 <Info label="Metode pembayaran" value={result.payment_method === "transfer" ? "Transfer bank" : "Bayar langsung"} />
               </div>
+              <ol className="grid gap-3 border-y border-border py-5 sm:grid-cols-3" aria-label="Tahapan pendaftaran">
+                {[
+                  { label: "Pendaftaran dikirim", state: "complete" },
+                  { label: "Seleksi", state: result.status === "ditolak" ? "rejected" : result.status === "diterima" ? "complete" : "current" },
+                  { label: "Pembayaran", state: result.payment_status === "lunas" ? "complete" : result.status === "ditolak" ? "waiting" : "current" },
+                ].map((step, index) => (
+                  <li key={step.label} className="flex items-center gap-3 sm:flex-col sm:items-start">
+                    <span className={`grid size-7 shrink-0 place-items-center rounded-full border text-xs font-semibold ${step.state === "complete" ? "border-success bg-success text-white" : step.state === "rejected" ? "border-destructive bg-destructive text-white" : step.state === "current" ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
+                      {step.state === "complete" ? <Check className="size-4" /> : index + 1}
+                    </span>
+                    <span>
+                      <span className="block text-sm font-medium">{step.label}</span>
+                      <span className={`text-xs ${step.state === "rejected" ? "text-destructive" : "text-muted-foreground"}`}>
+                        {step.state === "complete" ? "Selesai" : step.state === "rejected" ? "Ditolak" : step.state === "current" ? "Berlangsung" : "Menunggu"}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
               {result.admin_note ? <div className="rounded-md bg-muted p-4"><p className="text-xs font-semibold text-muted-foreground">Catatan admin</p><p className="mt-1 text-sm">{result.admin_note}</p></div> : null}
 
               {result.status === "baru" && result.payment_method === "transfer" && result.payment_status === "belum" ? (

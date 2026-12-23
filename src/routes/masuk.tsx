@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, Eye, EyeOff, LockKeyhole, UserPlus } from "lucide-react";
-import { PageHero, SiteLayout } from "@/components/site-layout";
+import { SiteLayout } from "@/components/site-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,8 @@ export const Route = createFileRoute("/masuk")({
   }),
   component: LoginPage,
 });
+
+const logoUrl = "/logo-ssb.png";
 
 function LoginPage() {
   const navigate = useNavigate();
@@ -97,9 +99,23 @@ function LoginPage() {
   }
 
   return (
-    <SiteLayout>
-      <PageHero title="Masuk Ruang Internal" subtitle="Kelola data SSB sesuai hak akses akun Anda." />
-      <section className="mx-auto max-w-md px-4 py-10">
+      <SiteLayout mobileNavigation={false}>
+      <section className="mx-auto grid min-h-[calc(100vh-3.5rem)] max-w-6xl items-center gap-8 px-4 py-8 md:grid-cols-[0.9fr_1.1fr] md:gap-12 md:py-12">
+        <aside className="bg-hero hidden min-h-[32rem] flex-col justify-between border border-gold/25 p-8 text-secondary-foreground md:flex lg:p-10">
+          <div>
+            <img src={logoUrl} alt="Logo SSB Astro M.E Makassar" className="h-28 w-auto" />
+            <p className="mt-8 text-xs font-semibold uppercase text-gold">Ruang Internal</p>
+            <h1 className="mt-3 font-display text-4xl font-semibold leading-tight">Bersama membina talenta sepak bola.</h1>
+            <p className="mt-4 max-w-sm leading-relaxed opacity-75">Kelola kegiatan SSB melalui akses khusus pengurus, pelatih, dan orang tua.</p>
+          </div>
+          <p className="border-t border-gold/30 pt-4 text-xs uppercase text-gold">SSB Astro M.E Makassar</p>
+        </aside>
+        <div className="mx-auto w-full max-w-xl">
+        <div className="mb-5 md:hidden">
+          <p className="text-xs font-semibold uppercase text-primary">Ruang Internal</p>
+          <h1 className="mt-1 font-display text-2xl font-semibold">Masuk ke akun SSB</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Kelola data sesuai hak akses akun Anda.</p>
+        </div>
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2"><LockKeyhole className="size-5 text-primary" />Akun SSB Astro</CardTitle></CardHeader>
           <CardContent>
@@ -143,6 +159,7 @@ function LoginPage() {
             {message ? <p className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">{message}</p> : null}
           </CardContent>
         </Card>
+        </div>
       </section>
     </SiteLayout>
   );

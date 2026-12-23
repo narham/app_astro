@@ -4,31 +4,38 @@ import {
   CalendarDays,
   ClipboardCheck,
   CreditCard,
+  Home,
+  Menu,
   Newspaper,
-  ShieldCheck,
+  Plus,
+  Trophy,
   UserCog,
   Users,
+  type LucideIcon,
 } from "lucide-react";
 import { PageHero, SiteLayout } from "@/components/site-layout";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/format";
+import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, PAYMENT_STATUS_LABEL, tanggal } from "@/lib/format";
 import { suggestAgeGroup } from "@/lib/rules";
 import { acceptPpdb, createAccount, revokeRole, updateAccount } from "@/lib/admin.functions";
 import { signedUrl } from "@/lib/files";
+import { MatchModule } from "@/components/match-module";
 import {
   AdminContentModule,
   PaymentGatewayModule,
@@ -39,6 +46,43 @@ import {
   FeeAdminModule,
   ParentModule,
 } from "@/components/workspace-modules";
+
+type WorkspaceNavItem = { value: string; label: string; icon: LucideIcon };
+
+const ADMIN_NAV: WorkspaceNavItem[] = [
+  { value: "ringkasan", label: "Ringkasan", icon: Home },
+  { value: "pertandingan", label: "Pertandingan", icon: Trophy },
+  { value: "ppdb", label: "PPDB", icon: ClipboardCheck },
+  { value: "akun", label: "Akun", icon: UserCog },
+  { value: "pemain", label: "Pemain", icon: Users },
+  { value: "konten", label: "Konten", icon: Newspaper },
+  { value: "jadwal", label: "Jadwal", icon: CalendarDays },
+  { value: "absensi", label: "Absensi", icon: ClipboardCheck },
+  { value: "rapor", label: "Rapor", icon: Users },
+  { value: "spp", label: "SPP", icon: CreditCard },
+  { value: "gateway", label: "Gateway", icon: CreditCard },
+];
+
+const COACH_NAV: WorkspaceNavItem[] = [
+  { value: "jadwal", label: "Jadwal", icon: CalendarDays },
+  { value: "pertandingan", label: "Pertandingan", icon: Trophy },
+  { value: "absensi", label: "Absensi", icon: ClipboardCheck },
+  { value: "rapor", label: "Rapor", icon: Users },
+];
+
+const WORKSPACE_DESCRIPTIONS: Record<string, string> = {
+  ringkasan: "Pantau hal yang membutuhkan tindak lanjut hari ini.",
+  pertandingan: "Kelola jadwal, hasil, dan susunan pemain pertandingan.",
+  ppdb: "Tinjau pendaftar baru, dokumen, dan status pembayaran.",
+  akun: "Atur akses dan peran akun yang terdaftar.",
+  pemain: "Kelola profil pemain dan kelompok umur.",
+  konten: "Perbarui informasi, berita, serta dokumentasi situs.",
+  jadwal: "Atur agenda latihan untuk setiap kelompok umur.",
+  absensi: "Catat dan tinjau kehadiran pemain.",
+  rapor: "Tinjau perkembangan dan penilaian pemain.",
+  spp: "Kelola tagihan dan verifikasi pembayaran SPP.",
+  gateway: "Atur konfigurasi kanal pembayaran digital.",
+};
 
 export const Route = createFileRoute("/app")({
   ssr: false,
@@ -58,9 +102,19 @@ export const Route = createFileRoute("/app")({
 function AppWorkspace() {
   const navigate = useNavigate();
   const auth = useAuth();
+  const [adminTab, setAdminTab] = useState("ringkasan");
+  const [coachTab, setCoachTab] = useState("jadwal");
   const [counts, setCounts] = useState({ applications: 0, accounts: 0, players: 0 });
-  const [pendingAccounts, setPendingAccounts] = useState<
-    Array<{ id: string; full_name: string; email: string; phone: string }>
+  const [accounts, setAccounts] = useState<
+    Array<{
+      id: string;
+      full_name: string;
+      email: string;
+      phone: string;
+      status: string;
+      roles: string[];
+      linkedPlayers: string[];
+    }>
   >([]);
   const [applications, setApplications] = useState<
     Array<{
@@ -80,16 +134,13 @@ function AppWorkspace() {
   const [selectedGroupIds, setSelectedGroupIds] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState("");
   const [accountNotice, setAccountNotice] = useState("");
-  const [activeAccounts, setActiveAccounts] = useState<
-    Array<{
-      id: string;
-      full_name: string;
-      email: string;
-      phone: string;
-      roles: string[];
-      linkedPlayers: string[];
-    }>
-  >([]);
+  const [accountStatusFilter, setAccountStatusFilter] = useState("all");
+  const [accountRoleFilter, setAccountRoleFilter] = useState("all");
+  const [assignedRoles, setAssignedRoles] = useState<
+    Record<string, "admin" | "pelatih" | "orang_tua">
+  >({});
+  const [createAccountOpen, setCreateAccountOpen] = useState(false);
+  const [applicationPaymentFilter, setApplicationPaymentFilter] = useState("all");
   const [tempPassword, setTempPassword] = useState("");
   const [ppdbNotice, setPpdbNotice] = useState("");
   const [ppdbTempPassword, setPpdbTempPassword] = useState("");
@@ -103,11 +154,10 @@ function AppWorkspace() {
       applicationCount,
       accountCount,
       playerCount,
-      accountRows,
+      profileRows,
       applicationRows,
       groupRows,
       activeRoleRows,
-      activeProfileRows,
       parentLinkRows,
       playerRows,
     ] = await Promise.all([
@@ -120,11 +170,7 @@ function AppWorkspace() {
         .select("id", { count: "exact", head: true })
         .eq("status", "pending"),
       supabase.from("players").select("id", { count: "exact", head: true }),
-      supabase
-        .from("profiles")
-        .select("id,full_name,email,phone")
-        .eq("status", "pending")
-        .order("full_name"),
+      supabase.from("profiles").select("id,full_name,email,phone,status").order("full_name"),
       supabase
         .from("ppdb_applications")
         .select(
@@ -134,7 +180,6 @@ function AppWorkspace() {
         .order("created_at", { ascending: false }),
       supabase.from("age_groups").select("id,name").order("sort_order"),
       supabase.from("user_roles").select("user_id,role"),
-      supabase.from("profiles").select("id,full_name,email,phone").eq("status", "active"),
       supabase.from("parent_players").select("parent_id,player_id"),
       supabase.from("players").select("id,full_name"),
     ]);
@@ -143,7 +188,6 @@ function AppWorkspace() {
       accounts: accountCount.count ?? 0,
       players: playerCount.count ?? 0,
     });
-    setPendingAccounts(accountRows.data ?? []);
     setApplications(applicationRows.data ?? []);
     setAgeGroups(groupRows.data ?? []);
     const roleMap = new Map<string, string[]>();
@@ -161,16 +205,14 @@ function AppWorkspace() {
       playerIds.push(link.player_id);
       linkedPlayerIds.set(link.parent_id, playerIds);
     }
-    setActiveAccounts(
-      (activeProfileRows.data ?? [])
-        .map((profile) => ({
-          ...profile,
-          roles: roleMap.get(profile.id) ?? [],
-          linkedPlayers: (linkedPlayerIds.get(profile.id) ?? [])
-            .map((playerId) => playerNames.get(playerId))
-            .filter((name): name is string => Boolean(name)),
-        }))
-        .filter((profile) => profile.roles.length > 0),
+    setAccounts(
+      (profileRows.data ?? []).map((profile) => ({
+        ...profile,
+        roles: roleMap.get(profile.id) ?? [],
+        linkedPlayers: (linkedPlayerIds.get(profile.id) ?? [])
+          .map((playerId) => playerNames.get(playerId))
+          .filter((name): name is string => Boolean(name)),
+      })),
     );
     setSelectedGroupIds((current) => {
       const next = { ...current };
@@ -216,11 +258,17 @@ function AppWorkspace() {
     }
   }
 
-  async function approveAccount(id: string) {
+  async function approveAccount(id: string, role: "admin" | "pelatih" | "orang_tua") {
     setBusyId(id);
-    await updateAccount({ data: { userId: id, status: "active", role: "orang_tua" } });
-    await loadAdminData();
-    setBusyId("");
+    setAccountNotice("");
+    try {
+      await updateAccount({ data: { userId: id, status: "active", role } });
+      await loadAdminData();
+    } catch (error) {
+      setAccountNotice(error instanceof Error ? error.message : "Akun gagal diaktifkan.");
+    } finally {
+      setBusyId("");
+    }
   }
 
   async function rejectAccount(id: string) {
@@ -310,7 +358,7 @@ function AppWorkspace() {
 
   if (auth.loading)
     return (
-      <SiteLayout>
+      <SiteLayout mobileNavigation={false}>
         <PageHero title="Memuat ruang internal" />
       </SiteLayout>
     );
@@ -318,7 +366,7 @@ function AppWorkspace() {
 
   if (!auth.hasAccess) {
     return (
-      <SiteLayout>
+      <SiteLayout mobileNavigation={false}>
         <PageHero title="Akun belum dapat digunakan" />
         <section className="mx-auto max-w-xl px-4 py-10">
           <Card>
@@ -345,412 +393,622 @@ function AppWorkspace() {
   }
 
   const roleLabels = auth.roles.map((role) => ROLE_LABEL[role]).join(", ");
+  const activeWorkspaceValue = auth.isAdmin ? adminTab : auth.isCoach ? coachTab : "orang_tua";
+  const activeWorkspaceLabel =
+    [...ADMIN_NAV, ...COACH_NAV].find((item) => item.value === activeWorkspaceValue)?.label ??
+    "Informasi pemain";
+  const accountColumns: DataTableColumn<(typeof accounts)[number]>[] = [
+    {
+      id: "full_name",
+      header: "Nama",
+      cell: (account) => <span className="font-medium">{account.full_name || account.email}</span>,
+      sortValue: (account) => account.full_name || account.email,
+    },
+    {
+      id: "email",
+      header: "Email",
+      cell: (account) => account.email,
+      sortValue: (account) => account.email,
+    },
+    {
+      id: "phone",
+      header: "Telepon",
+      cell: (account) => account.phone || "-",
+      sortValue: (account) => account.phone,
+    },
+    {
+      id: "roles",
+      header: "Peran",
+      cell: (account) =>
+        account.status === "active" ? (
+          <div className="flex flex-wrap gap-1">
+            {account.roles.map((role) => (
+              <span key={`${account.id}-${role}`} className="rounded-sm bg-muted px-2 py-1 text-xs">
+                {ROLE_LABEL[role] ?? role}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <Select
+            value={assignedRoles[account.id] ?? "orang_tua"}
+            onValueChange={(role) =>
+              setAssignedRoles((current) => ({
+                ...current,
+                [account.id]: role as "admin" | "pelatih" | "orang_tua",
+              }))
+            }
+          >
+            <SelectTrigger
+              aria-label={`Pilih peran ${account.full_name || account.email}`}
+              className="w-36"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="orang_tua">Orang tua</SelectItem>
+              <SelectItem value="pelatih">Pelatih</SelectItem>
+              <SelectItem value="admin">Admin</SelectItem>
+            </SelectContent>
+          </Select>
+        ),
+      sortValue: (account) => account.roles.map((role) => ROLE_LABEL[role] ?? role).join(", "),
+    },
+    {
+      id: "linkedPlayers",
+      header: "Pemain tertaut",
+      cell: (account) =>
+        account.roles.includes("orang_tua")
+          ? account.linkedPlayers.join(", ") || "Belum tertaut"
+          : "-",
+      sortValue: (account) => account.linkedPlayers.join(", "),
+      className: "max-w-64 whitespace-normal",
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: (account) => ACCOUNT_STATUS_LABEL[account.status] ?? account.status,
+      sortValue: (account) => ACCOUNT_STATUS_LABEL[account.status] ?? account.status,
+    },
+  ];
+  const applicationColumns: DataTableColumn<(typeof applications)[number]>[] = [
+    {
+      id: "reg_code",
+      header: "Kode",
+      cell: (application) => application.reg_code,
+      sortValue: (application) => application.reg_code,
+    },
+    {
+      id: "child_name",
+      header: "Calon pemain",
+      cell: (application) => <span className="font-medium">{application.child_name}</span>,
+      sortValue: (application) => application.child_name,
+    },
+    {
+      id: "birth_date",
+      header: "Tanggal lahir",
+      cell: (application) => tanggal(application.birth_date, "d MMM yyyy"),
+      sortValue: (application) => application.birth_date,
+    },
+    {
+      id: "parent_name",
+      header: "Orang tua",
+      cell: (application) => application.parent_name,
+      sortValue: (application) => application.parent_name,
+    },
+    {
+      id: "parent_email",
+      header: "Email",
+      cell: (application) => application.parent_email,
+      sortValue: (application) => application.parent_email,
+    },
+    {
+      id: "payment_status",
+      header: "Pembayaran",
+      cell: (application) =>
+        PAYMENT_STATUS_LABEL[application.payment_status] ?? application.payment_status,
+      sortValue: (application) => application.payment_status,
+    },
+    {
+      id: "age_group",
+      header: "Kelompok umur",
+      cell: (application) => (
+        <Select
+          value={selectedGroupIds[application.id] || "none"}
+          onValueChange={(groupId) =>
+            setSelectedGroupIds((current) => ({
+              ...current,
+              [application.id]: groupId === "none" ? "" : groupId,
+            }))
+          }
+        >
+          <SelectTrigger
+            aria-label={`Kelompok umur ${application.child_name}`}
+            className="min-w-40"
+          >
+            <SelectValue placeholder="Pilih kelompok" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Pilih kelompok</SelectItem>
+            {ageGroups.map((group) => (
+              <SelectItem key={group.id} value={group.id}>
+                {group.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ),
+    },
+  ];
 
   return (
-    <SiteLayout>
+    <SiteLayout mobileNavigation={false}>
       <PageHero
         title="Ruang Internal"
         subtitle={`Masuk sebagai ${auth.profile?.full_name || auth.user?.email} · ${roleLabels}`}
       />
-      <section className="mx-auto max-w-6xl px-4 py-10">
+      <section className="mx-auto max-w-6xl px-4 py-8 pb-24 md:py-10">
+        <header className="mb-6 border-b border-border pb-5">
+          <p className="text-xs font-semibold uppercase text-primary">Modul kerja</p>
+          <h2 className="mt-1 font-display text-2xl font-semibold">{activeWorkspaceLabel}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {WORKSPACE_DESCRIPTIONS[activeWorkspaceValue] ?? "Ringkasan informasi pemain yang terhubung dengan akun Anda."}
+          </p>
+        </header>
         {auth.isAdmin ? (
-          <Tabs defaultValue="ringkasan">
-            <TabsList className="flex h-auto w-full flex-wrap justify-start">
-              <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
-              <TabsTrigger value="ppdb">PPDB</TabsTrigger>
-              <TabsTrigger value="akun">Akun</TabsTrigger>
-              <TabsTrigger value="konten">Konten</TabsTrigger>
-              <TabsTrigger value="pemain">Pemain</TabsTrigger>
-              <TabsTrigger value="jadwal">Jadwal</TabsTrigger>
-              <TabsTrigger value="absensi">Absensi</TabsTrigger>
-              <TabsTrigger value="rapor">Rapor</TabsTrigger>
-              <TabsTrigger value="spp">SPP</TabsTrigger>
-              <TabsTrigger value="gateway">Gateway</TabsTrigger>
-            </TabsList>
-            <TabsContent value="ringkasan">
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Stat
-                  title="PPDB menunggu seleksi"
-                  value={counts.applications}
-                  icon={ClipboardCheck}
-                />
-                <Stat title="Akun menunggu persetujuan" value={counts.accounts} icon={UserCog} />
-                <Stat title="Pemain aktif" value={counts.players} icon={Users} />
-              </div>
-              <ModuleGrid
-                items={[
-                  ["Kelola akun", "Aktivasi, penolakan, peran, dan cabut akses akun.", UserCog],
-                  [
-                    "Seleksi PPDB",
-                    "Verifikasi berkas dan terima atau tolak pendaftar.",
-                    ClipboardCheck,
-                  ],
-                  ["Data pemain", "Kelola profil pemain, kelompok umur, dan orang tua.", Users],
-                  ["Konten web", "Kelola profil SSB, berita, dan dokumentasi.", Newspaper],
-                  ["Jadwal & absensi", "Pantau jadwal latihan dan rekap kehadiran.", CalendarDays],
-                  ["Keuangan SPP", "Buat tagihan dan verifikasi bukti pembayaran.", CreditCard],
-                ]}
+          <Tabs value={adminTab} onValueChange={setAdminTab}>
+            <div className="grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+              <WorkspaceNavigation
+                items={ADMIN_NAV}
+                active={adminTab}
+                onChange={setAdminTab}
+                bottomValues={["ringkasan", "pertandingan", "pemain", "akun"]}
               />
-            </TabsContent>
-            <TabsContent value="ppdb" className="mt-6">
-              {ppdbNotice ? (
-                <p className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
-                  {ppdbNotice}
-                </p>
-              ) : null}
-              {ppdbTempPassword ? (
-                <div className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
-                  <p className="font-semibold">Kata sandi sementara akun orang tua</p>
-                  <p className="mt-1 font-mono text-base">{ppdbTempPassword}</p>
-                  <p className="mt-2 text-muted-foreground">
-                    Berikan sekali kepada orang tua. Sistem tidak menampilkannya kembali.
-                  </p>
-                </div>
-              ) : null}
-              {applications.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Tidak ada PPDB yang menunggu seleksi.
-                </p>
-              ) : (
-                <div className="grid gap-4">
-                  {applications.map((application) => (
-                    <Card key={application.id}>
-                      <CardContent className="grid gap-4 p-5 md:grid-cols-[1fr_auto] md:items-center">
-                        <div>
-                          <p className="font-semibold">{application.child_name}</p>
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            {application.reg_code} · {application.parent_name} ·{" "}
-                            {application.parent_email}
-                          </p>
-                          <p className="mt-1 text-xs">
-                            Pembayaran:{" "}
+              <div className="min-w-0 pb-20 lg:pb-0">
+                <TabsContent value="ringkasan">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <Stat
+                      title="PPDB menunggu seleksi"
+                      value={counts.applications}
+                      icon={ClipboardCheck}
+                    />
+                    <Stat
+                      title="Akun menunggu persetujuan"
+                      value={counts.accounts}
+                      icon={UserCog}
+                    />
+                    <Stat title="Pemain aktif" value={counts.players} icon={Users} />
+                  </div>
+                  <ModuleGrid
+                    items={[
+                      ["Kelola akun", "Aktivasi, penolakan, peran, dan cabut akses akun.", UserCog],
+                      [
+                        "Seleksi PPDB",
+                        "Verifikasi berkas dan terima atau tolak pendaftar.",
+                        ClipboardCheck,
+                      ],
+                      ["Data pemain", "Kelola profil pemain, kelompok umur, dan orang tua.", Users],
+                      ["Konten web", "Kelola profil SSB, berita, dan dokumentasi.", Newspaper],
+                      [
+                        "Jadwal & absensi",
+                        "Pantau jadwal latihan dan rekap kehadiran.",
+                        CalendarDays,
+                      ],
+                      ["Keuangan SPP", "Buat tagihan dan verifikasi bukti pembayaran.", CreditCard],
+                    ]}
+                  />
+                </TabsContent>
+                <TabsContent value="ppdb" className="mt-6">
+                  {ppdbNotice ? (
+                    <p className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+                      {ppdbNotice}
+                    </p>
+                  ) : null}
+                  {ppdbTempPassword ? (
+                    <div className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
+                      <p className="font-semibold">Kata sandi sementara akun orang tua</p>
+                      <p className="mt-1 font-mono text-base">{ppdbTempPassword}</p>
+                      <p className="mt-2 text-muted-foreground">
+                        Berikan sekali kepada orang tua. Sistem tidak menampilkannya kembali.
+                      </p>
+                    </div>
+                  ) : null}
+                  <DataTable
+                    rows={applications}
+                    rowKey={(application) => application.id}
+                    columns={applicationColumns}
+                    mobileCard={(application) => (
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-muted-foreground">
+                              {application.reg_code}
+                            </p>
+                            <p className="font-semibold">{application.child_name}</p>
+                          </div>
+                          <span className="shrink-0 rounded-sm bg-muted px-2 py-1 text-xs">
                             {PAYMENT_STATUS_LABEL[application.payment_status] ??
                               application.payment_status}
-                          </p>
-                          <div className="mt-3 max-w-xs">
-                            <Label htmlFor={`age_group_${application.id}`}>Kelompok umur</Label>
-                            <select
-                              id={`age_group_${application.id}`}
-                              value={selectedGroupIds[application.id] ?? ""}
-                              onChange={(event) =>
-                                setSelectedGroupIds((current) => ({
+                          </span>
+                        </div>
+                        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Tanggal lahir</dt>
+                            <dd>{tanggal(application.birth_date, "d MMM yyyy")}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Orang tua</dt>
+                            <dd>{application.parent_name}</dd>
+                          </div>
+                          <div className="col-span-2 min-w-0">
+                            <dt className="text-xs text-muted-foreground">Email</dt>
+                            <dd className="break-all">{application.parent_email}</dd>
+                          </div>
+                        </dl>
+                        <div>
+                          <p className="mb-1 text-xs text-muted-foreground">Kelompok umur</p>
+                          <Select
+                            value={selectedGroupIds[application.id] || "none"}
+                            onValueChange={(groupId) =>
+                              setSelectedGroupIds((current) => ({
+                                ...current,
+                                [application.id]: groupId === "none" ? "" : groupId,
+                              }))
+                            }
+                          >
+                            <SelectTrigger aria-label={`Kelompok umur ${application.child_name}`}>
+                              <SelectValue placeholder="Pilih kelompok" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">Pilih kelompok</SelectItem>
+                              {ageGroups.map((group) => (
+                                <SelectItem key={group.id} value={group.id}>
+                                  {group.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    )}
+                    rowSearchText={(application) =>
+                      `${application.reg_code} ${application.child_name} ${application.birth_date} ${application.parent_name} ${application.parent_email} ${application.payment_status}`
+                    }
+                    searchPlaceholder="Cari kode, calon pemain, atau orang tua"
+                    filters={[
+                      {
+                        id: "payment_status",
+                        label: "Pembayaran",
+                        value: applicationPaymentFilter,
+                        onChange: setApplicationPaymentFilter,
+                        options: [
+                          { value: "all", label: "Semua pembayaran" },
+                          { value: "belum", label: "Belum bayar" },
+                          { value: "menunggu_verifikasi", label: "Menunggu verifikasi" },
+                          { value: "lunas", label: "Lunas" },
+                        ],
+                      },
+                    ]}
+                    primaryActions={(application) => [
+                      {
+                        label: "Terima",
+                        disabled: busyId === application.id || !selectedGroupIds[application.id],
+                        onSelect: () => void acceptApplication(application.id),
+                      },
+                      {
+                        label: "Tolak",
+                        destructive: true,
+                        disabled: busyId === application.id,
+                        confirm: {
+                          title: "Tolak pendaftaran?",
+                          description: `Pendaftaran ${application.child_name} akan ditolak.`,
+                          confirmLabel: "Tolak pendaftaran",
+                        },
+                        onSelect: () => void rejectApplication(application.id),
+                      },
+                    ]}
+                    actions={(application) => [
+                      {
+                        label: "Tandai lunas",
+                        disabled:
+                          busyId === application.id || application.payment_status === "lunas",
+                        onSelect: () => void verifyApplicationPayment(application.id, "lunas"),
+                      },
+                      {
+                        label: "Tandai belum bayar",
+                        disabled:
+                          busyId === application.id || application.payment_status === "belum",
+                        onSelect: () => void verifyApplicationPayment(application.id, "belum"),
+                      },
+                      {
+                        label: "Lihat pasfoto",
+                        disabled: !application.photo_path,
+                        onSelect: () => void openPrivateFile(application.photo_path),
+                      },
+                      {
+                        label: "Lihat akta/KK",
+                        disabled: !application.document_path,
+                        onSelect: () => void openPrivateFile(application.document_path),
+                      },
+                      {
+                        label: "Lihat bukti bayar",
+                        disabled: !application.payment_proof_path,
+                        onSelect: () => void openPrivateFile(application.payment_proof_path),
+                      },
+                    ]}
+                    emptyTitle="Tidak ada PPDB yang menunggu seleksi"
+                    emptyDescription="Pendaftar baru akan muncul di tabel ini."
+                  />
+                </TabsContent>
+                <TabsContent value="akun" className="mt-6">
+                  {!createAccountOpen && accountNotice ? (
+                    <p className="mb-4 rounded-md border border-border bg-muted p-3 text-sm">
+                      {accountNotice}
+                    </p>
+                  ) : null}
+                  <DataTable
+                    rows={accounts}
+                    rowKey={(account) => account.id}
+                    columns={accountColumns}
+                    mobileCard={(account) => (
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-semibold">{account.full_name || account.email}</p>
+                            <p className="break-all text-sm text-muted-foreground">
+                              {account.email}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-sm bg-muted px-2 py-1 text-xs">
+                            {ACCOUNT_STATUS_LABEL[account.status] ?? account.status}
+                          </span>
+                        </div>
+                        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Telepon</dt>
+                            <dd>{account.phone || "-"}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Pemain tertaut</dt>
+                            <dd>{account.linkedPlayers.join(", ") || "Belum tertaut"}</dd>
+                          </div>
+                        </dl>
+                        <div>
+                          <p className="mb-1 text-xs text-muted-foreground">Peran</p>
+                          {account.status === "active" ? (
+                            <div className="flex flex-wrap gap-1">
+                              {account.roles.map((role) => (
+                                <span key={role} className="rounded-sm bg-muted px-2 py-1 text-xs">
+                                  {ROLE_LABEL[role] ?? role}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <Select
+                              value={assignedRoles[account.id] ?? "orang_tua"}
+                              onValueChange={(role) =>
+                                setAssignedRoles((current) => ({
                                   ...current,
-                                  [application.id]: event.target.value,
+                                  [account.id]: role as "admin" | "pelatih" | "orang_tua",
                                 }))
                               }
-                              className="mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                             >
-                              <option value="">Pilih kelompok umur</option>
-                              {ageGroups.map((group) => (
-                                <option key={group.id} value={group.id}>
-                                  {group.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={
-                                busyId === application.id || application.payment_status === "lunas"
-                              }
-                              onClick={() => void verifyApplicationPayment(application.id, "lunas")}
-                            >
-                              Bayar lunas
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={
-                                busyId === application.id || application.payment_status === "belum"
-                              }
-                              onClick={() => void verifyApplicationPayment(application.id, "belum")}
-                            >
-                              Belum bayar
-                            </Button>
-                            {application.photo_path ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                type="button"
-                                onClick={() => void openPrivateFile(application.photo_path)}
+                              <SelectTrigger
+                                aria-label={`Pilih peran ${account.full_name || account.email}`}
                               >
-                                Pasfoto
-                              </Button>
-                            ) : null}
-                            {application.document_path ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                type="button"
-                                onClick={() => void openPrivateFile(application.document_path)}
-                              >
-                                Akta / KK
-                              </Button>
-                            ) : null}
-                            {application.payment_proof_path ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                type="button"
-                                onClick={() => void openPrivateFile(application.payment_proof_path)}
-                              >
-                                Bukti bayar
-                              </Button>
-                            ) : null}
-                          </div>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="orang_tua">Orang tua</SelectItem>
+                                <SelectItem value="pelatih">Pelatih</SelectItem>
+                                <SelectItem value="admin">Admin</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          )}
                         </div>
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            disabled={
-                              busyId === application.id || !selectedGroupIds[application.id]
-                            }
-                            onClick={() => void acceptApplication(application.id)}
-                          >
-                            Terima
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busyId === application.id}
-                            onClick={() => void rejectApplication(application.id)}
-                          >
-                            Tolak
-                          </Button>
+                      </div>
+                    )}
+                    rowSearchText={(account) =>
+                      `${account.full_name} ${account.email} ${account.phone} ${account.roles.join(" ")} ${account.linkedPlayers.join(" ")}`
+                    }
+                    searchPlaceholder="Cari nama, email, telepon, atau pemain"
+                    filters={[
+                      {
+                        id: "status",
+                        label: "Status",
+                        value: accountStatusFilter,
+                        onChange: setAccountStatusFilter,
+                        options: [
+                          { value: "all", label: "Semua status" },
+                          { value: "pending", label: "Menunggu" },
+                          { value: "active", label: "Aktif" },
+                          { value: "rejected", label: "Ditolak" },
+                        ],
+                      },
+                      {
+                        id: "roles",
+                        label: "Peran",
+                        value: accountRoleFilter,
+                        onChange: setAccountRoleFilter,
+                        options: [
+                          { value: "all", label: "Semua peran" },
+                          { value: "admin", label: "Admin" },
+                          { value: "pelatih", label: "Pelatih" },
+                          { value: "orang_tua", label: "Orang tua" },
+                        ],
+                      },
+                    ]}
+                    toolbar={
+                      <Button
+                        onClick={() => {
+                          setTempPassword("");
+                          setAccountNotice("");
+                          setCreateAccountOpen(true);
+                        }}
+                      >
+                        <Plus className="size-4" />
+                        Buat akun
+                      </Button>
+                    }
+                    primaryActions={(account) =>
+                      account.status === "active"
+                        ? []
+                        : [
+                            {
+                              label: account.status === "rejected" ? "Aktifkan ulang" : "Setujui",
+                              disabled: busyId === account.id,
+                              onSelect: () =>
+                                void approveAccount(
+                                  account.id,
+                                  assignedRoles[account.id] ?? "orang_tua",
+                                ),
+                            },
+                          ]
+                    }
+                    actions={(account) =>
+                      account.status === "active"
+                        ? account.roles.map((role) => ({
+                            label: `Cabut ${ROLE_LABEL[role] ?? role}`,
+                            disabled: busyId === account.id,
+                            confirm: {
+                              title: "Cabut peran akun?",
+                              description: `Peran ${ROLE_LABEL[role] ?? role} akan dicabut dari ${account.full_name || account.email}.`,
+                              confirmLabel: "Cabut peran",
+                            },
+                            destructive: true,
+                            onSelect: () =>
+                              void revokeAccountRole(
+                                account.id,
+                                role as "admin" | "pelatih" | "orang_tua",
+                              ),
+                          }))
+                        : account.status === "pending"
+                          ? [
+                              {
+                                label: "Tolak",
+                                disabled: busyId === account.id,
+                                confirm: {
+                                  title: "Tolak akun?",
+                                  description: `Akun ${account.full_name || account.email} akan ditolak.`,
+                                  confirmLabel: "Tolak akun",
+                                },
+                                destructive: true,
+                                onSelect: () => void rejectAccount(account.id),
+                              },
+                            ]
+                          : []
+                    }
+                    emptyTitle="Belum ada akun"
+                    emptyDescription="Akun yang terdaftar akan muncul di tabel ini."
+                  />
+                  <Dialog
+                    open={createAccountOpen}
+                    onOpenChange={(open) => {
+                      setCreateAccountOpen(open);
+                      if (!open) setTempPassword("");
+                    }}
+                  >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
+                      <DialogHeader>
+                        <DialogTitle>Buat akun</DialogTitle>
+                      </DialogHeader>
+                      <form onSubmit={createManagedAccount} className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid gap-2">
+                          <Label htmlFor="managed_full_name">Nama lengkap</Label>
+                          <Input id="managed_full_name" name="full_name" required />
                         </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </TabsContent>
-            <TabsContent value="akun" className="mt-6">
-              <div className="grid gap-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Buat akun</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <form onSubmit={createManagedAccount} className="grid gap-3 sm:grid-cols-2">
-                      <div className="grid gap-2">
-                        <Label htmlFor="full_name">Nama lengkap</Label>
-                        <Input id="full_name" name="full_name" required />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="email">Email</Label>
-                        <Input id="email" name="email" type="email" required />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="phone">Nomor telepon</Label>
-                        <Input id="phone" name="phone" />
-                      </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="role">Peran</Label>
-                        <select
-                          id="role"
-                          name="role"
-                          className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                        >
-                          <option value="orang_tua">Orang tua</option>
-                          <option value="pelatih">Pelatih</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <Button type="submit">Buat akun</Button>
-                      </div>
-                    </form>
-                    {tempPassword ? (
-                      <div className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
-                        <p className="font-semibold">Kata sandi sementara</p>
-                        <p className="mt-1 font-mono text-base">{tempPassword}</p>
-                        <p className="mt-2 text-muted-foreground">
-                          Berikan sekali kepada pemilik akun. Sistem tidak menampilkan sandi ini
-                          kembali.
+                        <div className="grid gap-2">
+                          <Label htmlFor="managed_email">Email</Label>
+                          <Input id="managed_email" name="email" type="email" required />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="managed_phone">Nomor telepon</Label>
+                          <Input id="managed_phone" name="phone" />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="managed_role">Peran</Label>
+                          <select
+                            id="managed_role"
+                            name="role"
+                            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                          >
+                            <option value="orang_tua">Orang tua</option>
+                            <option value="pelatih">Pelatih</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <Button type="submit">Buat akun</Button>
+                        </div>
+                      </form>
+                      {tempPassword ? (
+                        <div className="rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
+                          <p className="font-semibold">Kata sandi sementara</p>
+                          <p className="mt-1 font-mono text-base">{tempPassword}</p>
+                          <p className="mt-2 text-muted-foreground">
+                            Berikan sekali kepada pemilik akun. Sistem tidak menampilkan sandi ini
+                            kembali.
+                          </p>
+                        </div>
+                      ) : null}
+                      {accountNotice ? (
+                        <p className="rounded-md border border-border bg-muted p-3 text-sm">
+                          {accountNotice}
                         </p>
-                      </div>
-                    ) : null}
-                    {accountNotice ? (
-                      <p className="mt-4 rounded-md border border-border bg-muted p-3 text-sm">
-                        {accountNotice}
-                      </p>
-                    ) : null}
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Menunggu persetujuan</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {pendingAccounts.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">
-                        Tidak ada akun menunggu persetujuan.
-                      </p>
-                    ) : (
-                      <div className="overflow-hidden rounded-md border">
-                        <Table className="min-w-[760px]">
-                          <TableHeader>
-                            <TableRow className="bg-muted/40 hover:bg-muted/40">
-                              <TableHead>Nama</TableHead>
-                              <TableHead>Email</TableHead>
-                              <TableHead>Telepon</TableHead>
-                              <TableHead>Tindakan</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {pendingAccounts.map((account) => (
-                              <TableRow key={account.id}>
-                                <TableCell className="font-medium">
-                                  {account.full_name || account.email}
-                                </TableCell>
-                                <TableCell>{account.email}</TableCell>
-                                <TableCell>{account.phone || "-"}</TableCell>
-                                <TableCell>
-                                  <div className="flex gap-2">
-                                    <Button
-                                      size="sm"
-                                      disabled={busyId === account.id}
-                                      onClick={() => void approveAccount(account.id)}
-                                    >
-                                      Setujui
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      disabled={busyId === account.id}
-                                      onClick={() => void rejectAccount(account.id)}
-                                    >
-                                      Tolak
-                                    </Button>
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Akun aktif</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {activeAccounts.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">Belum ada akun aktif.</p>
-                    ) : (
-                      <div className="overflow-hidden rounded-md border">
-                        <Table className="min-w-[1050px]">
-                          <TableHeader>
-                            <TableRow className="bg-muted/40 hover:bg-muted/40">
-                              <TableHead>Nama</TableHead>
-                              <TableHead>Email</TableHead>
-                              <TableHead>Telepon</TableHead>
-                              <TableHead>Peran</TableHead>
-                              <TableHead>Pemain tertaut</TableHead>
-                              <TableHead>Tindakan</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {activeAccounts.map((account) => (
-                              <TableRow key={account.id}>
-                                <TableCell className="font-medium">
-                                  {account.full_name || account.email}
-                                </TableCell>
-                                <TableCell>{account.email}</TableCell>
-                                <TableCell>{account.phone || "-"}</TableCell>
-                                <TableCell>
-                                  <div className="flex flex-wrap gap-1">
-                                    {account.roles.map((role) => (
-                                      <span
-                                        key={`${account.id}-${role}`}
-                                        className="rounded-sm bg-muted px-2 py-1 text-xs"
-                                      >
-                                        {ROLE_LABEL[role] ?? role}
-                                      </span>
-                                    ))}
-                                  </div>
-                                </TableCell>
-                                <TableCell className="max-w-64 whitespace-normal">
-                                  {account.roles.includes("orang_tua")
-                                    ? account.linkedPlayers.join(", ") || "Belum tertaut"
-                                    : "-"}
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex flex-wrap gap-2">
-                                    {account.roles
-                                      .filter((role) => role !== "admin")
-                                      .map((role) => (
-                                        <Button
-                                          key={`${account.id}-revoke-${role}`}
-                                          size="sm"
-                                          variant="outline"
-                                          disabled={busyId === account.id}
-                                          onClick={() =>
-                                            void revokeAccountRole(
-                                              account.id,
-                                              role as "pelatih" | "orang_tua",
-                                            )
-                                          }
-                                        >
-                                          Cabut {ROLE_LABEL[role] ?? role}
-                                        </Button>
-                                      ))}
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                      ) : null}
+                    </DialogContent>
+                  </Dialog>
+                </TabsContent>
+                <TabsContent value="pertandingan" className="mt-0">
+                  <MatchModule />
+                </TabsContent>
+                <TabsContent value="konten" className="mt-6">
+                  <AdminContentModule />
+                </TabsContent>
+                <TabsContent value="pemain" className="mt-6">
+                  <PlayerAdminModule />
+                </TabsContent>
+                <TabsContent value="jadwal" className="mt-6">
+                  <TrainingModule admin />
+                </TabsContent>
+                <TabsContent value="absensi" className="mt-6">
+                  <AttendanceModule admin />
+                </TabsContent>
+                <TabsContent value="rapor" className="mt-6">
+                  <AssessmentModule />
+                </TabsContent>
+                <TabsContent value="spp" className="mt-6">
+                  <FeeAdminModule />
+                </TabsContent>
+                <TabsContent value="gateway" className="mt-6">
+                  <PaymentGatewayModule />
+                </TabsContent>
               </div>
-            </TabsContent>
-            <TabsContent value="konten" className="mt-6">
-              <AdminContentModule />
-            </TabsContent>
-            <TabsContent value="pemain" className="mt-6">
-              <PlayerAdminModule />
-            </TabsContent>
-            <TabsContent value="jadwal" className="mt-6">
-              <TrainingModule admin />
-            </TabsContent>
-            <TabsContent value="absensi" className="mt-6">
-              <AttendanceModule admin />
-            </TabsContent>
-            <TabsContent value="rapor" className="mt-6">
-              <AssessmentModule />
-            </TabsContent>
-            <TabsContent value="spp" className="mt-6">
-              <FeeAdminModule />
-            </TabsContent>
-            <TabsContent value="gateway" className="mt-6">
-              <PaymentGatewayModule />
-            </TabsContent>
+            </div>
           </Tabs>
         ) : auth.isCoach ? (
-          <Tabs defaultValue="jadwal">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="jadwal">Jadwal</TabsTrigger>
-              <TabsTrigger value="absensi">Absensi</TabsTrigger>
-              <TabsTrigger value="rapor">Rapor</TabsTrigger>
-            </TabsList>
-            <TabsContent value="jadwal" className="mt-6">
-              <TrainingModule admin={false} />
-            </TabsContent>
-            <TabsContent value="absensi" className="mt-6">
-              <AttendanceModule admin={false} />
-            </TabsContent>
-            <TabsContent value="rapor" className="mt-6">
-              <AssessmentModule />
-            </TabsContent>
+          <Tabs value={coachTab} onValueChange={setCoachTab}>
+            <div className="grid gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+              <WorkspaceNavigation
+                items={COACH_NAV}
+                active={coachTab}
+                onChange={setCoachTab}
+                bottomValues={["jadwal", "pertandingan", "absensi"]}
+              />
+              <div className="min-w-0 pb-20 lg:pb-0">
+                <TabsContent value="jadwal" className="mt-6">
+                  <TrainingModule admin={false} />
+                </TabsContent>
+                <TabsContent value="pertandingan" className="mt-0">
+                  <MatchModule />
+                </TabsContent>
+                <TabsContent value="absensi" className="mt-6">
+                  <AttendanceModule admin={false} />
+                </TabsContent>
+                <TabsContent value="rapor" className="mt-6">
+                  <AssessmentModule />
+                </TabsContent>
+              </div>
+            </div>
           </Tabs>
         ) : (
           <ParentModule parentId={auth.user?.id ?? ""} />
@@ -774,7 +1032,7 @@ function Stat({ title, value, icon: Icon }: { title: string; value: number; icon
       <CardContent className="flex items-center gap-4 p-5">
         <Icon className="size-8 text-primary" />
         <div>
-          <p className="text-2xl font-bold">{value}</p>
+          <p className="font-display text-3xl font-semibold tabular-nums">{value}</p>
           <p className="text-sm text-muted-foreground">{title}</p>
         </div>
       </CardContent>
@@ -802,5 +1060,100 @@ function ModuleGrid({ items }: { items: Array<[string, string, typeof Users]> })
         </Card>
       ))}
     </div>
+  );
+}
+
+function WorkspaceNavigation({
+  items,
+  active,
+  onChange,
+  bottomValues,
+}: {
+  items: WorkspaceNavItem[];
+  active: string;
+  onChange: (value: string) => void;
+  bottomValues: string[];
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const bottomItems = items.filter((item) => bottomValues.includes(item.value));
+
+  function choose(value: string) {
+    onChange(value);
+    setMenuOpen(false);
+  }
+
+  return (
+    <>
+      <aside className="hidden lg:block">
+        <nav
+          className="sticky top-20 flex flex-col gap-1 border-r border-border pr-3"
+          aria-label="Menu ruang internal"
+        >
+          {items.map(({ value, label, icon: Icon }) => (
+            <Button
+              key={value}
+              type="button"
+              variant={active === value ? "secondary" : "ghost"}
+              className="w-full justify-start gap-3"
+              aria-current={active === value ? "page" : undefined}
+              onClick={() => onChange(value)}
+            >
+              <Icon className="size-4" />
+              {label}
+            </Button>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="mb-4 flex items-center justify-end gap-3 lg:hidden">
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger asChild>
+            <Button type="button" variant="outline" size="icon" aria-label="Buka menu internal">
+              <Menu className="size-5" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-72">
+            <SheetTitle className="font-display uppercase">Menu internal</SheetTitle>
+            <nav className="mt-5 grid gap-1" aria-label="Menu modul">
+              {items.map(({ value, label, icon: Icon }) => (
+                <Button
+                  key={value}
+                  type="button"
+                  variant={active === value ? "secondary" : "ghost"}
+                  className="justify-start gap-3"
+                  onClick={() => choose(value)}
+                >
+                  <Icon className="size-4" />
+                  {label}
+                </Button>
+              ))}
+            </nav>
+          </SheetContent>
+        </Sheet>
+      </div>
+
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 grid border-t border-border bg-background/95 px-1 pt-1 backdrop-blur-md lg:hidden"
+        style={{
+          gridTemplateColumns: `repeat(${bottomItems.length}, minmax(0, 1fr))`,
+          paddingBottom: "max(0.25rem, env(safe-area-inset-bottom))",
+        }}
+        aria-label="Navigasi ruang internal"
+      >
+        {bottomItems.map(({ value, label, icon: Icon }) => (
+          <Button
+            key={value}
+            type="button"
+            variant="ghost"
+            className={`h-auto min-h-14 flex-col gap-1 px-1 text-[10px] ${active === value ? "text-primary" : "text-muted-foreground"}`}
+            aria-current={active === value ? "page" : undefined}
+            onClick={() => onChange(value)}
+          >
+            <Icon className="size-4" />
+            <span className="truncate">{label}</span>
+          </Button>
+        ))}
+      </nav>
+    </>
   );
 }

@@ -12,6 +12,31 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "17.2"
   }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       admin_invites: {
@@ -280,6 +305,174 @@ export type Database = {
           },
         ]
       }
+      match_coaches: {
+        Row: {
+          coach_id: string
+          created_at: string
+          id: string
+          match_id: string
+          role: string
+        }
+        ComputedFields: never
+        Insert: {
+          coach_id: string
+          created_at?: string
+          id?: string
+          match_id: string
+          role: string
+        }
+        Update: {
+          coach_id?: string
+          created_at?: string
+          id?: string
+          match_id?: string
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_coaches_coach_id_fkey"
+            columns: ["coach_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_coaches_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_lineups: {
+        Row: {
+          assists: number
+          created_at: string
+          goals: number
+          id: string
+          is_captain: boolean
+          match_id: string
+          player_id: string
+          position: string
+          role: string
+        }
+        ComputedFields: never
+        Insert: {
+          assists?: number
+          created_at?: string
+          goals?: number
+          id?: string
+          is_captain?: boolean
+          match_id: string
+          player_id: string
+          position?: string
+          role: string
+        }
+        Update: {
+          assists?: number
+          created_at?: string
+          goals?: number
+          id?: string
+          is_captain?: boolean
+          match_id?: string
+          player_id?: string
+          position?: string
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_lineups_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "match_lineups_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      matches: {
+        Row: {
+          age_group_id: string
+          competition: string
+          created_at: string
+          created_by: string | null
+          home_away: string
+          id: string
+          kickoff_time: string
+          match_date: string
+          note: string
+          opponent: string
+          opponent_score: number | null
+          our_score: number | null
+          published: boolean
+          status: string
+          type: string
+          updated_at: string
+          venue: string
+        }
+        ComputedFields: never
+        Insert: {
+          age_group_id: string
+          competition?: string
+          created_at?: string
+          created_by?: string | null
+          home_away?: string
+          id?: string
+          kickoff_time: string
+          match_date: string
+          note?: string
+          opponent: string
+          opponent_score?: number | null
+          our_score?: number | null
+          published?: boolean
+          status?: string
+          type: string
+          updated_at?: string
+          venue?: string
+        }
+        Update: {
+          age_group_id?: string
+          competition?: string
+          created_at?: string
+          created_by?: string | null
+          home_away?: string
+          id?: string
+          kickoff_time?: string
+          match_date?: string
+          note?: string
+          opponent?: string
+          opponent_score?: number | null
+          our_score?: number | null
+          published?: boolean
+          status?: string
+          type?: string
+          updated_at?: string
+          venue?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matches_age_group_id_fkey"
+            columns: ["age_group_id"]
+            isOneToOne: false
+            referencedRelation: "age_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       parent_players: {
         Row: {
           id: string
@@ -328,6 +521,7 @@ export type Database = {
           joined_at: string
           photo_path: string | null
           position: string
+          public_photo_path: string | null
           school: string
           status: string
         }
@@ -345,6 +539,7 @@ export type Database = {
           joined_at?: string
           photo_path?: string | null
           position?: string
+          public_photo_path?: string | null
           school?: string
           status?: string
         }
@@ -361,6 +556,7 @@ export type Database = {
           joined_at?: string
           photo_path?: string | null
           position?: string
+          public_photo_path?: string | null
           school?: string
           status?: string
         }
@@ -639,6 +835,13 @@ export type Database = {
     }
     Functions: {
       coach_player_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
+      group_coaches: {
+        Args: { _age_group_id: string }
+        Returns: {
+          coach_id: string
+          full_name: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -670,6 +873,89 @@ export type Database = {
           payment_status: string
           reg_code: string
           status: string
+        }[]
+      }
+      public_match: {
+        Args: { _id: string }
+        Returns: {
+          age_group_id: string
+          age_group_name: string
+          coaches: Json
+          competition: string
+          home_away: string
+          id: string
+          kickoff_time: string
+          match_date: string
+          note: string
+          opponent: string
+          opponent_score: number
+          our_score: number
+          starting_lineup: Json
+          status: string
+          substitutes: Json
+          type: string
+          venue: string
+        }[]
+      }
+      public_matches: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          age_group_id: string
+          age_group_name: string
+          competition: string
+          home_away: string
+          id: string
+          kickoff_time: string
+          match_date: string
+          note: string
+          opponent: string
+          opponent_score: number
+          our_score: number
+          status: string
+          type: string
+          venue: string
+        }[]
+      }
+      public_player_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          age_group_id: string
+          age_group_name: string
+          appearances: number
+          assists: number
+          full_name: string
+          goals: number
+          id: string
+          jersey_number: number
+          position: string
+          public_photo_path: string
+          starts: number
+        }[]
+      }
+      public_roster: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          age_group_id: string
+          age_group_name: string
+          full_name: string
+          id: string
+          jersey_number: number
+          position: string
+          public_photo_path: string
+        }[]
+      }
+      public_standings: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          age_group_id: string
+          age_group_name: string
+          drawn: number
+          goals_against: number
+          goals_for: number
+          lost: number
+          played: number
+          points: number
+          won: number
         }[]
       }
       submit_fee_proof: {
@@ -804,6 +1090,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       app_role: ["admin", "pelatih", "orang_tua"],

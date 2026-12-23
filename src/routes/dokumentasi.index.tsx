@@ -37,12 +37,12 @@ function DokumentasiPage() {
                 key={a.id}
                 to="/dokumentasi/$albumId"
                 params={{ albumId: a.id }}
-                className="group overflow-hidden rounded-lg border border-border bg-card transition-shadow hover:shadow-card"
+                className="group overflow-hidden rounded-sm border border-border bg-card transition-colors hover:border-primary/40"
               >
                 {a.cover_url ? (
                   <img src={a.cover_url} alt="" loading="lazy" className="aspect-video w-full object-cover" />
                 ) : (
-                  <div className="bg-hero aspect-video" />
+                  <div className="bg-hero aspect-video border-b border-gold/20" />
                 )}
                 <div className="p-5">
                   <h2 className="font-display text-xl font-semibold group-hover:text-primary">{a.title}</h2>
