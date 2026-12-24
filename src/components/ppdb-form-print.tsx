@@ -294,7 +294,7 @@ function FormSheet({
         <img
           src="/logo-ssb.png"
           alt="Logo SSB Astro M.E Makassar"
-          className="size-16 object-contain"
+          className="size-30 shrink-0 object-contain"
         />
         <div className="min-w-0 flex-1 text-center">
           <p className="text-xs font-bold uppercase tracking-[0.12em]">Formulir Resmi</p>
