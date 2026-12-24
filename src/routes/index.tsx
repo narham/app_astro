@@ -47,7 +47,7 @@ function Index() {
           <div className="min-w-0">
             <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase text-gold">
               <span className="h-px w-8 bg-gold" />
-              Sekolah Sepak Bola · Makassar
+              Sekolah Sepak Bola
             </p>
             <h1 className="mt-2 max-w-2xl font-display text-3xl font-semibold leading-[1.05] sm:mt-4 sm:text-5xl md:text-6xl">
               SSB Astro M.E <span className="text-gold">Makassar</span>

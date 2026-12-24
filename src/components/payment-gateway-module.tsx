@@ -41,19 +41,19 @@ const DEFAULT_PAYMENT_CONFIG: PaymentGatewayConfig = {
 };
 
 const paymentConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  provider: z.enum(["manual", "midtrans", "xendit", "doku", "duitku"]).optional(),
-  environment: z.enum(["sandbox", "production"]).optional(),
-  merchant_id: z.string().optional(),
-  client_key: z.string().optional(),
-  qris_enabled: z.boolean().optional(),
-  qris_url: z.string().optional(),
-  va_enabled: z.boolean().optional(),
-  va_prefix: z.string().optional(),
-  va_banks: z.array(z.string()).optional(),
-  callback_url: z.string().optional(),
-  webhook_url: z.string().optional(),
-  updated_at: z.string().optional(),
+  enabled: z.boolean().default(DEFAULT_PAYMENT_CONFIG.enabled),
+  provider: z.enum(["manual", "midtrans", "xendit", "doku", "duitku"]).default(DEFAULT_PAYMENT_CONFIG.provider),
+  environment: z.enum(["sandbox", "production"]).default(DEFAULT_PAYMENT_CONFIG.environment),
+  merchant_id: z.string().default(DEFAULT_PAYMENT_CONFIG.merchant_id),
+  client_key: z.string().default(DEFAULT_PAYMENT_CONFIG.client_key),
+  qris_enabled: z.boolean().default(DEFAULT_PAYMENT_CONFIG.qris_enabled),
+  qris_url: z.string().default(DEFAULT_PAYMENT_CONFIG.qris_url),
+  va_enabled: z.boolean().default(DEFAULT_PAYMENT_CONFIG.va_enabled),
+  va_prefix: z.string().default(DEFAULT_PAYMENT_CONFIG.va_prefix),
+  va_banks: z.array(z.string()).default(DEFAULT_PAYMENT_CONFIG.va_banks),
+  callback_url: z.string().default(DEFAULT_PAYMENT_CONFIG.callback_url),
+  webhook_url: z.string().default(DEFAULT_PAYMENT_CONFIG.webhook_url),
+  updated_at: z.string().default(DEFAULT_PAYMENT_CONFIG.updated_at),
 });
 
 function errorText(error: unknown, fallback: string) {

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PPDB_STATUS_LABEL, PAYMENT_STATUS_LABEL, tanggal } from "@/lib/format";
+import { PPDB_STATUS_LABEL, PAYMENT_STATUS_LABEL, rupiah, tanggal } from "@/lib/format";
 import { checkFile, uploadPrivate } from "@/lib/files";
 import { attachPpdbProof, checkPpdbStatus } from "@/lib/ppdb.functions";
 import { cleanupPpdbUpload } from "@/lib/files.functions";

@@ -46,10 +46,10 @@ import { FeeAdminModule } from "@/components/fee-admin-module";
 import { PaymentGatewayModule } from "@/components/payment-gateway-module";
 import { AssessmentModule } from "@/components/assessment-module";
 import { AdminContentModule } from "@/components/admin-content-module";
+import { AttendanceModule } from "@/components/attendance-module";
 import {
   PlayerAdminModule,
   TrainingModule,
-  AttendanceModule,
 } from "@/components/workspace-modules";
 
 type WorkspaceNavItem = { value: string; label: string; icon: LucideIcon };
@@ -1215,7 +1215,7 @@ function AppWorkspace() {
                   <TrainingModule admin />
                 </TabsContent>
                 <TabsContent value="absensi" className="mt-6">
-                  <AttendanceModule admin />
+                  <AttendanceModule admin coach={auth.isCoach} />
                 </TabsContent>
                 <TabsContent value="rapor" className="mt-6">
                   <AssessmentModule />
@@ -1246,7 +1246,7 @@ function AppWorkspace() {
                   <MatchModule />
                 </TabsContent>
                 <TabsContent value="absensi" className="mt-6">
-                  <AttendanceModule admin={false} />
+                  <AttendanceModule admin={false} coach />
                 </TabsContent>
                 <TabsContent value="rapor" className="mt-6">
                   <AssessmentModule />
