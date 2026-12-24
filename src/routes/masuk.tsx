@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, Eye, EyeOff, LockKeyhole, UserPlus } from "lucide-react";
 import { SiteLayout } from "@/components/site-layout";
@@ -32,15 +32,39 @@ function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [resetMode, setResetMode] = useState(false);
+  const [resetMode, setResetMode] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const search = new URLSearchParams(window.location.search);
+    return search.get("reset") === "1" || window.location.hash.includes("type=recovery");
+  });
+  const [confirmationMode, setConfirmationMode] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const search = new URLSearchParams(window.location.search);
+    return search.get("confirmed") === "1" || window.location.hash.includes("type=signup") || window.location.hash.includes("type=email");
+  });
+  const confirmationHandled = useRef(false);
+  const suppressSignupRedirect = useRef(false);
 
   useEffect(() => {
-    setResetMode(window.location.search.includes("reset=1") || window.location.hash.includes("type=recovery"));
-  }, []);
-
-  useEffect(() => {
-    if (!loading && session && !resetMode) void navigate({ to: "/app" });
-  }, [loading, session, resetMode, navigate]);
+    if (loading || resetMode || suppressSignupRedirect.current) return;
+    if (confirmationMode) {
+      if (session && !confirmationHandled.current) {
+        suppressSignupRedirect.current = true;
+        confirmationHandled.current = true;
+        void supabase.auth.signOut().finally(() => {
+          setMessage("Email berhasil dikonfirmasi. Tunggu persetujuan Admin sebelum masuk.");
+          setConfirmationMode(false);
+          window.history.replaceState({}, "", "/masuk");
+        });
+      } else if (!session) {
+        setMessage("Email berhasil dikonfirmasi. Tunggu persetujuan Admin sebelum masuk.");
+        setConfirmationMode(false);
+        window.history.replaceState({}, "", "/masuk");
+      }
+      return;
+    }
+    if (session) void navigate({ to: "/app" });
+  }, [loading, session, resetMode, confirmationMode, navigate]);
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,16 +86,33 @@ function LoginPage() {
     const password = String(data.get("password") ?? "");
     const fullName = String(data.get("full_name") ?? "").trim();
     const phone = String(data.get("phone") ?? "").trim();
+    if (!fullName) {
+      setError("Nama lengkap wajib diisi."); setBusy(false); return;
+    }
+    if (!phone) {
+      setError("Nomor telepon wajib diisi."); setBusy(false); return;
+    }
     if (password.length < 8) {
       setError("Kata sandi minimal 8 karakter."); setBusy(false); return;
     }
-    const { error: authError } = await supabase.auth.signUp({
+    suppressSignupRedirect.current = true;
+    const { data: signupData, error: authError } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { full_name: fullName, phone } },
+      options: {
+        data: { full_name: fullName, phone },
+        emailRedirectTo: `${window.location.origin}/masuk?confirmed=1`,
+      },
     });
-    if (authError) setError(authError.message);
-    else setMessage("Pendaftaran akun diterima. Periksa email untuk konfirmasi, lalu tunggu persetujuan Admin.");
+    if (authError) {
+      suppressSignupRedirect.current = false;
+      setError(authError.message);
+    } else {
+      if (signupData.session) {
+        await supabase.auth.signOut();
+      }
+      setMessage("Pendaftaran akun diterima. Periksa email untuk konfirmasi, lalu tunggu persetujuan Admin.");
+    }
     setBusy(false);
   }
 

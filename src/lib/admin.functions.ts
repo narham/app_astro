@@ -40,7 +40,7 @@ export const updateAccount = createServerFn({ method: "POST" })
     if (data.userId === context.userId && data.status === "rejected") {
       throw new Error("Anda tidak dapat menolak akun sendiri");
     }
-    await setAccountStatus(data.userId, data.status, data.role);
+    await setAccountStatus(context.supabase, data.userId, data.status, data.role);
     return { ok: true };
   });
 

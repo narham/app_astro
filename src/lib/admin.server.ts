@@ -79,60 +79,21 @@ export async function ensureAccount(input: {
   return { userId, tempPassword, email };
 }
 
-export async function setAccountStatus(userId: string, status: "active" | "rejected", role: AppRole | null) {
-  const { data: profile, error: profileLookupError } = await supabaseAdmin
-    .from("profiles")
-    .select("id")
-    .eq("id", userId)
-    .maybeSingle();
-  if (profileLookupError || !profile) throw new Error("Akun tidak ditemukan");
-
-  if (status === "rejected") {
-    const { data: updated, error: updateError } = await supabaseAdmin
-      .from("profiles")
-      .update({ status })
-      .eq("id", userId)
-      .select("id")
-      .maybeSingle();
-    if (updateError || !updated) throw new Error("Status akun gagal diperbarui");
-
-    const { error: roleError } = await supabaseAdmin
-      .from("user_roles")
-      .delete()
-      .eq("user_id", userId);
-    if (roleError) throw new Error("Akun ditolak, tetapi role gagal dibersihkan");
-    return;
-  }
-  if (!role) throw new Error("Pilih peran sebelum menyetujui akun");
-
-  const { data: existingRoles, error: rolesError } = await supabaseAdmin
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", userId);
-  if (rolesError) throw new Error("Gagal memeriksa peran akun");
-  const alreadyHadRole = existingRoles?.some((item) => item.role === role) ?? false;
-
-  const { error: roleError } = await supabaseAdmin
-    .from("user_roles")
-    .upsert({ user_id: userId, role }, { onConflict: "user_id,role", ignoreDuplicates: true });
-  if (roleError) throw new Error("Gagal memberi peran akun");
-
-  const { data: updated, error: updateError } = await supabaseAdmin
-    .from("profiles")
-    .update({ status: "active" })
-    .eq("id", userId)
-    .select("id")
-    .maybeSingle();
-  if (updateError || !updated) {
-    if (!alreadyHadRole) {
-      const { error: rollbackError } = await supabaseAdmin
-        .from("user_roles")
-        .delete()
-        .eq("user_id", userId)
-        .eq("role", role);
-      if (rollbackError) console.error("rollback account role", rollbackError.message);
-    }
-    throw new Error("Akun mendapat role, tetapi status gagal diaktifkan. Coba lagi.");
+export async function setAccountStatus(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  status: "active" | "rejected",
+  role: AppRole | null,
+) {
+  const rpcClient = supabase as SupabaseClient;
+  const { error } = await rpcClient.rpc("set_account_status", {
+    _user_id: userId,
+    _status: status,
+    _role: role,
+  });
+  if (error) {
+    const message = error.message || "Konfirmasi akun gagal diproses";
+    throw new Error(message);
   }
 }
 
