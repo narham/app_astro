@@ -11,7 +11,7 @@ const { html2canvasMock, pdfMock } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("html2canvas", () => ({ default: html2canvasMock }));
+vi.mock("html2canvas-pro", () => ({ default: html2canvasMock }));
 vi.mock("jspdf", () => ({
   jsPDF: vi.fn(function () {
     return pdfMock;
@@ -117,7 +117,7 @@ describe("PpdbFormPrint", () => {
     pdfMock.output.mockReturnValue(new Blob(["pdf"], { type: "application/pdf" }));
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),
-    } as CanvasRenderingContext2D);
+    } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
       "data:image/png;base64,c2FtcGxl",
     );

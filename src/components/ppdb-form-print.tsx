@@ -124,7 +124,7 @@ export function PpdbFormPrintDialog({
     setDownloadSuccess("");
     let staging: HTMLDivElement | undefined;
     try {
-      const { default: html2canvas } = await import("html2canvas");
+      const { default: html2canvas } = await import("html2canvas-pro");
       const { jsPDF } = await import("jspdf");
       staging = document.createElement("div");
       staging.style.cssText =
@@ -134,6 +134,8 @@ export function PpdbFormPrintDialog({
       printableSheet.style.maxWidth = "210mm";
       printableSheet.style.margin = "0";
       printableSheet.style.boxSizing = "border-box";
+      printableSheet.style.padding = "2rem";
+      printableSheet.style.boxShadow = "none";
       staging.append(printableSheet);
       document.body.append(staging);
 
@@ -143,29 +145,6 @@ export function PpdbFormPrintDialog({
           typeof image.decode === "function" ? image.decode().catch(() => undefined) : undefined,
         ),
       );
-
-      const colorContext = document.createElement("canvas").getContext("2d");
-      if (colorContext) {
-        const colorProperties = [
-          "color",
-          "background-color",
-          "border-top-color",
-          "border-right-color",
-          "border-bottom-color",
-          "border-left-color",
-        ];
-        const elements = [printableSheet, ...printableSheet.querySelectorAll<HTMLElement>("*")];
-        for (const element of elements) {
-          const computed = window.getComputedStyle(element);
-          for (const property of colorProperties) {
-            const color = computed.getPropertyValue(property);
-            if (!color || color === "transparent" || color === "rgba(0, 0, 0, 0)") continue;
-            colorContext.fillStyle = "#000000";
-            colorContext.fillStyle = color;
-            element.style.setProperty(property, colorContext.fillStyle);
-          }
-        }
-      }
 
       const rootRect = printableSheet.getBoundingClientRect();
       const sectionBoundaries = Array.from(printableSheet.querySelectorAll("section")).flatMap(
@@ -181,7 +160,7 @@ export function PpdbFormPrintDialog({
         backgroundColor: "#ffffff",
         logging: false,
       });
-      const pdf = new jsPDF("p", "mm", "a4");
+      const pdf = new jsPDF("p", "mm", "a4", true);
       const pageWidth = 210;
       const maxPagePixels = Math.floor(297 * (canvas.width / pageWidth));
       const pixelsPerMm = canvas.width / pageWidth;
