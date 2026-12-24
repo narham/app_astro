@@ -80,6 +80,7 @@ describe("PpdbFormPrint", () => {
     expect(screen.getByText("Wiraswasta")).toBeInTheDocument();
     expect(screen.getByText(/\[x\]\s*Fotokopi akta kelahiran \(1 lembar\)/)).toBeInTheDocument();
     expect(screen.getByText(/\[x\]\s*Fotokopi KK \(1 lembar\)/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unduh PDF" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cetak / Simpan PDF" }));
     expect(print).toHaveBeenCalledOnce();
   });

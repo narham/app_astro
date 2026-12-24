@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Printer } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -94,6 +94,9 @@ export function PpdbFormPrintDialog({
   notice?: string | undefined;
 }) {
   const [photoPreview, setPhotoPreview] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const [downloadSuccess, setDownloadSuccess] = useState("");
 
   useEffect(() => {
     if (!record.photo) {
@@ -109,6 +112,315 @@ export function PpdbFormPrintDialog({
     return () => URL.revokeObjectURL(objectUrl);
   }, [record.photo]);
 
+  async function loadImageDataUrl(url: string): Promise<string | null> {
+    try {
+      const response = await fetch(url, { mode: "cors", cache: "no-store" });
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function downloadPdf() {
+    const sheet = document.querySelector<HTMLElement>(".ppdb-print-root");
+    if (!sheet) {
+      setDownloadError("Lembar formulir belum siap untuk diunduh.");
+      return;
+    }
+
+    setDownloading(true);
+    setDownloadError("");
+    setDownloadSuccess("");
+    const paymentLabel = record.payment_status
+      ? (PAYMENT_STATUS_LABEL[record.payment_status] ?? record.payment_status)
+      : "Belum tercatat";
+    const registrationLabel = record.status
+      ? (PPDB_STATUS_LABEL[record.status] ?? record.status)
+      : "Sedang diperiksa";
+    const today = tanggal(new Date().toISOString(), "d MMMM yyyy");
+    try {
+      const { jsPDF } = await import("jspdf");
+      const pdf = new jsPDF("p", "mm", "a4");
+      const logoUrl = "/logo-ssb.png";
+      const logoDataUrl = await loadImageDataUrl(logoUrl);
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const margin = 10;
+      const contentWidth = pageWidth - margin * 2;
+      let y = 12;
+
+      const ensureSpace = (needed: number) => {
+        if (y + needed > 287) {
+          pdf.addPage();
+          y = 12;
+        }
+      };
+      const tableRow = (
+        leftLabel: string,
+        leftValue?: string | null,
+        rightLabel?: string,
+        rightValue?: string | null,
+        rowHeight = 9,
+      ) => {
+        ensureSpace(rowHeight);
+        const leftLabelWidth = 28;
+        const leftValueWidth = 62;
+        const rightLabelWidth = 33;
+        const rightValueWidth = contentWidth - leftLabelWidth - leftValueWidth - rightLabelWidth;
+        const rightStart = margin + leftLabelWidth + leftValueWidth;
+        const rightValueStart = rightStart + rightLabelWidth;
+
+        pdf.setDrawColor(0);
+        pdf.setFontSize(8);
+        pdf.rect(margin, y, contentWidth, rowHeight);
+        pdf.line(margin + leftLabelWidth, y, margin + leftLabelWidth, y + rowHeight);
+        pdf.line(
+          margin + leftLabelWidth + leftValueWidth,
+          y,
+          margin + leftLabelWidth + leftValueWidth,
+          y + rowHeight,
+        );
+        pdf.line(rightValueStart, y, rightValueStart, y + rowHeight);
+
+        pdf.setFont("helvetica", "bold");
+        pdf.text(leftLabel, margin + 2, y + 5.5);
+        pdf.setFont("helvetica", "normal");
+        pdf.text(
+          pdf.splitTextToSize(leftValue?.trim() || "", leftValueWidth - 4),
+          margin + leftLabelWidth + 2,
+          y + 5,
+        );
+
+        if (rightLabel) {
+          pdf.setFont("helvetica", "bold");
+          pdf.text(rightLabel, rightStart + 2, y + 5.5);
+          pdf.setFont("helvetica", "normal");
+          pdf.text(
+            pdf.splitTextToSize(rightValue?.trim() || "", rightValueWidth - 4),
+            rightValueStart + 2,
+            y + 5,
+          );
+        }
+        y += rowHeight;
+      };
+      const heading = (text: string) => {
+        ensureSpace(12);
+        pdf.setDrawColor(0);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(11);
+        pdf.text(text, margin, y);
+        y += 2;
+        pdf.line(margin, y, pageWidth - margin, y);
+        y += 6;
+      };
+
+      const headerTop = y;
+      if (logoDataUrl) {
+        try {
+          pdf.addImage(logoDataUrl, "PNG", margin, headerTop - 2, 18, 18);
+        } catch {
+          // Logo gagal dimuat: tetap lanjutkan PDF tanpa logo.
+        }
+      }
+
+      pdf.setTextColor(0, 0, 0);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(10);
+      pdf.text(settings.name || "SSB Astro M.E Makassar", pageWidth / 2, y, { align: "center" });
+      y += 5;
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      pdf.text(settings.address || "Alamat sekretariat", pageWidth / 2, y, { align: "center" });
+      y += 4;
+      pdf.text([settings.phone, settings.email].filter(Boolean).join(" - "), pageWidth / 2, y, {
+        align: "center",
+      });
+      y += 12;
+
+      pdf.setDrawColor(0);
+      pdf.setLineWidth(0.5);
+      pdf.line(margin, y - 4, pageWidth - margin, y - 4);
+
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(13);
+      pdf.text(
+        mode === "lengkap" ? "FORMULIR PENDAFTARAN SISWA BARU" : "BUKTI PENDAFTARAN SISWA BARU",
+        pageWidth / 2,
+        y,
+        { align: "center" },
+      );
+      y += 8;
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      pdf.text(`Kode: ${record.reg_code}`, margin, y);
+      pdf.text(`Tanggal: ${tanggal(record.created_at, "d MMMM yyyy")}`, margin + 70, y);
+      y += 7;
+
+      if (mode === "lengkap") {
+        if (photoPreview) {
+          const photoDataUrl = await loadImageDataUrl(photoPreview);
+          if (photoDataUrl) {
+            try {
+              const format = photoDataUrl.startsWith("data:image/png")
+                ? "PNG"
+                : photoDataUrl.startsWith("data:image/webp")
+                  ? "WEBP"
+                  : "JPEG";
+              pdf.rect(pageWidth - margin - 30, headerTop - 2, 30, 40);
+              pdf.addImage(photoDataUrl, format, pageWidth - margin - 30, headerTop - 2, 30, 40);
+            } catch {
+              pdf.rect(pageWidth - margin - 30, headerTop - 2, 30, 40);
+              pdf.setFont("helvetica", "normal");
+              pdf.setFontSize(8);
+              pdf.text("PAS FOTO", pageWidth - margin - 15, headerTop + 20, { align: "center" });
+            }
+          }
+        } else {
+          pdf.rect(pageWidth - margin - 30, headerTop - 2, 30, 40);
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(8);
+          pdf.text("PAS FOTO", pageWidth - margin - 15, headerTop + 20, { align: "center" });
+        }
+
+        heading("A. Biodata Calon Pemain");
+        tableRow("Nama lengkap", record.child_name, "Nama panggilan", record.nickname);
+        tableRow(
+          "Tempat lahir",
+          record.birth_place,
+          "Tanggal lahir",
+          record.birth_date ? tanggal(record.birth_date) : "",
+        );
+        tableRow(
+          "Jenis kelamin",
+          record.gender === "L" ? "Laki-laki" : record.gender === "P" ? "Perempuan" : "",
+          "Posisi bermain",
+          record.position,
+        );
+        tableRow("Asal sekolah", record.school, "Kelas", record.school_grade);
+        tableRow("Alamat rumah", record.address, undefined, undefined, 12);
+        tableRow("Alamat sekolah", record.school_address, undefined, undefined, 12);
+        tableRow(
+          "Tinggi badan",
+          record.height_cm == null ? "" : `${record.height_cm} cm`,
+          "Berat badan",
+          record.weight_kg == null ? "" : `${record.weight_kg} kg`,
+        );
+        tableRow(
+          "Golongan darah",
+          record.blood_type,
+          "Riwayat penyakit / alergi",
+          record.medical_history,
+          12,
+        );
+
+        heading("B. Orang Tua / Wali & Pembayaran");
+        tableRow("Nama wali", record.parent_name, "Pekerjaan", record.parent_occupation);
+        tableRow("No. WhatsApp", record.parent_phone, "Email", record.parent_email);
+        tableRow(
+          "Metode pembayaran",
+          record.payment_method === "transfer"
+            ? "Transfer bank"
+            : record.payment_method === "langsung"
+              ? "Bayar langsung"
+              : "-",
+          "Biaya saat daftar",
+          record.registration_fee == null ? "Belum tercatat" : rupiah(record.registration_fee),
+        );
+        tableRow("Status pembayaran", paymentLabel, "Status seleksi", registrationLabel);
+
+        heading("C. Checklist Persyaratan");
+        const checklist = [
+          record.hasBirthDocument
+            ? "[x] Akta kelahiran (1 lembar)"
+            : "[ ] Akta kelahiran (1 lembar)",
+          record.hasBirthDocument ? "[x] Fotokopi KK (1 lembar)" : "[ ] Fotokopi KK (1 lembar)",
+          record.hasPhoto ? "[x] Pasfoto 3 x 4 (digital)" : "[ ] Pasfoto 3 x 4 (digital)",
+          record.payment_method === "transfer" && record.hasPaymentProof
+            ? "[x] Bukti transfer"
+            : "[ ] Bukti transfer",
+          "[ ] Sepatu bola",
+          "[ ] Shin guard",
+        ];
+        pdf.setDrawColor(0);
+        pdf.setFontSize(8);
+        for (let index = 0; index < checklist.length; index += 2) {
+          ensureSpace(8);
+          pdf.rect(margin, y, contentWidth, 8);
+          pdf.line(margin + contentWidth / 2, y, margin + contentWidth / 2, y + 8);
+          pdf.setFont("helvetica", "normal");
+          pdf.text(checklist[index] ?? "", margin + 2, y + 5.5);
+          pdf.text(checklist[index + 1] ?? "", margin + contentWidth / 2 + 2, y + 5.5);
+          y += 8;
+        }
+
+        heading("D. Pernyataan Kesanggupan");
+        const statement =
+          "Saya menyatakan data benar dan bersedia mematuhi peraturan SSB, disiplin, sportivitas, hadir latihan, serta ketentuan iuran bulanan (SPP).";
+        const statementLines = pdf.splitTextToSize(statement, contentWidth);
+        pdf.rect(margin, y, contentWidth, statementLines.length * 4.5 + 8);
+        pdf.setFont("helvetica", "normal");
+        pdf.text(statementLines, margin + 2, y + 5);
+        y += statementLines.length * 4.5 + 12;
+
+        heading("E. Pengesahan");
+        pdf.text("Makassar, " + today, pageWidth - margin, y - 1, { align: "right" });
+        const signatures = ["Orang Tua / Wali", "Calon Pemain", "Pengurus / Ketua SSB"];
+        signatures.forEach((label, index) => {
+          const x = margin + index * (contentWidth / 3);
+          pdf.line(x + 4, y + 24, x + contentWidth / 3 - 4, y + 24);
+          pdf.text(label, x + contentWidth / 6, y + 29, { align: "center" });
+        });
+      } else {
+        heading("Ringkasan Pendaftaran");
+        tableRow("Nama calon pemain", record.child_name);
+        tableRow("Status pendaftaran", registrationLabel, "Status pembayaran", paymentLabel);
+        tableRow(
+          "Metode pembayaran",
+          record.payment_method === "transfer"
+            ? "Transfer bank"
+            : record.payment_method === "langsung"
+              ? "Bayar langsung"
+              : "-",
+          "Biaya pendaftaran",
+          record.registration_fee == null ? "Belum tercatat" : rupiah(record.registration_fee),
+        );
+        y += 8;
+        const note =
+          "Simpan bukti ini dan bawa bersama dokumen persyaratan saat verifikasi di sekretariat SSB. Data alamat dan dokumen pribadi tidak dicetak pada bukti ringkas ini.";
+        const noteLines = pdf.splitTextToSize(note, contentWidth);
+        pdf.setFont("helvetica", "normal");
+        pdf.text(noteLines, margin, y);
+        y += noteLines.length * 4.5 + 22;
+        pdf.line(margin, y, margin + 70, y);
+        pdf.text("Orang Tua / Wali", margin + 35, y + 5, { align: "center" });
+        pdf.line(pageWidth - margin - 70, y, pageWidth - margin, y);
+        pdf.text("Petugas Sekretariat", pageWidth - margin - 35, y + 5, { align: "center" });
+      }
+
+      const blob = pdf.output("blob");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Formulir-SSB-${record.reg_code}.pdf`;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setDownloadSuccess("PDF disiapkan. Periksa folder unduhan browser.");
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : "PDF gagal dibuat.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="ppdb-print-dialog max-h-[90vh] max-w-4xl overflow-y-auto">
@@ -120,8 +432,27 @@ export function PpdbFormPrintDialog({
             {notice}
           </p>
         ) : null}
+        {downloadError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {downloadError}
+          </p>
+        ) : null}
+        {downloadSuccess ? (
+          <p role="status" className="text-sm text-success">
+            {downloadSuccess}
+          </p>
+        ) : null}
         <FormSheet record={record} settings={settings} mode={mode} photoPreview={photoPreview} />
         <DialogFooter className="ppdb-print-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={downloading}
+            onClick={() => void downloadPdf()}
+          >
+            <Download className="size-4" />
+            {downloading ? "Menyiapkan PDF..." : "Unduh PDF"}
+          </Button>
           <Button type="button" onClick={() => window.print()}>
             <Printer className="size-4" />
             Cetak / Simpan PDF
