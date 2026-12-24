@@ -14,9 +14,17 @@ export const ppdbSchema = z
     birth_place: z.string().trim().min(2, "Tempat lahir wajib diisi").max(100),
     gender: z.enum(["L", "P"]),
     position: text(50),
+    nickname: text(100).optional().default(""),
     school: text(100),
+    school_address: text(300).optional().default(""),
+    school_grade: text(50).optional().default(""),
+    height_cm: z.number().positive().max(300).nullable().optional().default(null),
+    weight_kg: z.number().positive().max(300).nullable().optional().default(null),
+    blood_type: text(10).optional().default(""),
+    medical_history: text(500).optional().default(""),
     address: z.string().trim().min(5, "Alamat wajib diisi").max(300),
     parent_name: z.string().trim().min(2, "Nama orang tua wajib diisi").max(100),
+    parent_occupation: text(100).optional().default(""),
     parent_email: z.string().trim().toLowerCase().email("Email tidak valid").max(255),
     parent_phone: z
       .string()

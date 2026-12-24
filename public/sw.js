@@ -1,4 +1,4 @@
-const CACHE_NAME = "ssb-astro-static-v1";
+const CACHE_NAME = "ssb-astro-static-v2";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {

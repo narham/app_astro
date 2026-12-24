@@ -181,7 +181,7 @@ function AppWorkspace() {
       supabase
         .from("ppdb_applications")
         .select(
-          "id,reg_code,child_name,parent_name,parent_email,parent_phone,birth_date,birth_place,gender,position,school,address,payment_method,registration_fee,payment_status,status,admin_note,created_at,photo_path,document_path,payment_proof_path",
+          "id,reg_code,child_name,parent_name,parent_email,parent_phone,parent_occupation,birth_date,birth_place,gender,position,nickname,school,school_address,school_grade,height_cm,weight_kg,blood_type,medical_history,address,payment_method,registration_fee,payment_status,status,admin_note,created_at,photo_path,document_path,payment_proof_path",
         )
         .order("created_at", { ascending: false }),
       supabase

@@ -104,9 +104,9 @@ function AlbumPage() {
           if (!open) setActivePhoto(null);
         }}
       >
-        <DialogContent className="max-w-5xl border-0 bg-black/95 p-2 text-white sm:p-4">
+        <DialogContent className="max-w-5xl border-0 bg-secondary/95 p-2 text-secondary-foreground sm:p-4">
           <DialogHeader>
-            <DialogTitle className="text-white">
+            <DialogTitle className="text-secondary-foreground">
               {activePhoto?.caption ?? "Pratinjau foto"}
             </DialogTitle>
           </DialogHeader>

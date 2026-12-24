@@ -210,6 +210,12 @@ export function AttendanceModule({ admin, coach = false }: { admin: boolean; coa
 
   const recordQrAttendance = useCallback(
     async (value: string): Promise<ScanResult> => {
+      if (!navigator.onLine) {
+        return {
+          kind: "failure",
+          message: "Koneksi internet terputus. Absensi belum tersimpan.",
+        };
+      }
       const playerId = attendanceQrPlayerId(value);
       if (!playerId) {
         return {

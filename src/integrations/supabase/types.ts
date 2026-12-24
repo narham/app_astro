@@ -722,6 +722,14 @@ export type Database = {
       ppdb_applications: {
         Row: {
           address: string;
+          nickname: string;
+          school_address: string;
+          school_grade: string;
+          height_cm: number | null;
+          weight_kg: number | null;
+          blood_type: string;
+          medical_history: string;
+          parent_occupation: string;
           admin_note: string;
           birth_date: string;
           birth_place: string;
@@ -747,6 +755,14 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           address?: string;
+          nickname?: string;
+          school_address?: string;
+          school_grade?: string;
+          height_cm?: number | null;
+          weight_kg?: number | null;
+          blood_type?: string;
+          medical_history?: string;
+          parent_occupation?: string;
           admin_note?: string;
           birth_date: string;
           birth_place?: string;
@@ -771,6 +787,14 @@ export type Database = {
         };
         Update: {
           address?: string;
+          nickname?: string;
+          school_address?: string;
+          school_grade?: string;
+          height_cm?: number | null;
+          weight_kg?: number | null;
+          blood_type?: string;
+          medical_history?: string;
+          parent_occupation?: string;
           admin_note?: string;
           birth_date?: string;
           birth_place?: string;
@@ -1014,6 +1038,14 @@ export type Database = {
           reg_code: string;
           registration_fee: number | null;
           status: string;
+          nickname: string;
+          school_address: string;
+          school_grade: string;
+          height_cm: number | null;
+          weight_kg: number | null;
+          blood_type: string;
+          medical_history: string;
+          parent_occupation: string;
         }[];
       };
       public_coaches: {

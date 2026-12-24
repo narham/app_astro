@@ -13,6 +13,7 @@ import { cleanupPpdbUpload } from "@/lib/files.functions";
 import { settingsQuery } from "@/lib/site.queries";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PpdbFormPrint } from "@/components/ppdb-form-print";
+import { useOnlineStatus } from "@/hooks/use-online-status";
 
 export const Route = createFileRoute("/ppdb/status")({
   loader: ({ context }) => context.queryClient.ensureQueryData(settingsQuery),
@@ -44,6 +45,14 @@ type StatusData = {
   registration_fee: number | null;
   reg_code: string;
   status: string;
+  nickname?: string | null;
+  school_address?: string | null;
+  school_grade?: string | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  blood_type?: string | null;
+  medical_history?: string | null;
+  parent_occupation?: string | null;
 };
 
 function PpdbStatus() {
@@ -54,6 +63,7 @@ function PpdbStatus() {
   const [result, setResult] = useState<StatusData | null>(null);
   const [lookup, setLookup] = useState({ code: "", birth_date: "" });
   const [copied, setCopied] = useState(false);
+  const online = useOnlineStatus();
 
   async function copyRegistrationCode() {
     if (!result) return;
@@ -275,12 +285,17 @@ function PpdbStatus() {
                   <p className="mt-1 text-sm text-muted-foreground">
                     Gunakan berkas gambar atau PDF maksimal 5 MB.
                   </p>
+                  {!online ? (
+                    <p className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                      Perangkat sedang offline. Bukti transfer belum dapat diunggah.
+                    </p>
+                  ) : null}
                   <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
                     <div className="grid flex-1 gap-2">
                       <Label htmlFor="proof">Bukti transfer</Label>
                       <Input id="proof" name="proof" type="file" accept="image/*,.pdf" required />
                     </div>
-                    <Button type="submit" disabled={uploading}>
+                    <Button type="submit" disabled={uploading || !online}>
                       <Upload className="size-4" />
                       {uploading ? "Mengunggah..." : "Unggah Bukti"}
                     </Button>

@@ -11,6 +11,8 @@
 - [x] Penggantian susunan pemain/pelatih pertandingan memakai satu RPC transaksional yang tetap mengikuti RLS
 - [ ] Jalankan pgTAP `match_lineup_transaction_test.sql`; migration sudah terpasang, tetapi test belum berjalan karena Docker Desktop tidak aktif
 - [ ] Lengkapi loading/error/retry dan tes UI per peran untuk seluruh modul; perbaikan state saat ini baru mencakup Konten, Absensi, Rapor, SPP, Gateway, dan auth akun
-- [ ] Tampilkan profil pelatih pada halaman publik `/profil` melalui data-access publik yang aman
+- [x] Tampilkan profil pelatih pada halaman publik `/profil` melalui RPC publik yang hanya memuat nama dan penugasan
 - [ ] Tahap 5: konfigurasi dasar payment gateway, QRIS, dan Virtual Account tersedia; pemrosesan transaksi/webhook belum diterapkan dan masih menunggu penyedia, rekening resmi, serta rahasia server
-- [ ] Isi asli dari pemilik: profil, visi misi, kontak, rekening, besaran biaya
+- [x] Profil, visi misi, kontak, rekening, dan besaran biaya dapat dikelola melalui admin; unggahan konten asli telah tersedia
+- [x] Data verifikasi manual PPDB, cetak formulir lengkap/ringkas, dan kolom khusus tersedia
+- [x] CI aplikasi dan pgTAP telah dikonfigurasi; pgTAP lokal menunggu Docker Desktop aktif

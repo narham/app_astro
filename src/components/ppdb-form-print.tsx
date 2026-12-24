@@ -18,9 +18,17 @@ export type PpdbPrintRecord = {
   birth_place?: string | null;
   gender?: string | null;
   position?: string | null;
+  nickname?: string | null;
   school?: string | null;
+  school_address?: string | null;
+  school_grade?: string | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  blood_type?: string | null;
+  medical_history?: string | null;
   address?: string | null;
   parent_name?: string | null;
+  parent_occupation?: string | null;
   parent_phone?: string | null;
   parent_email?: string | null;
   payment_method?: string | null;
@@ -205,7 +213,12 @@ function FormSheet({
           <PrintSection title="A. Biodata Calon Pemain">
             <FormFieldsTable
               rows={[
-                { label: "Nama lengkap", value: record.child_name, secondLabel: "Nama panggilan" },
+                {
+                  label: "Nama lengkap",
+                  value: record.child_name,
+                  secondLabel: "Nama panggilan",
+                  secondValue: record.nickname,
+                },
                 {
                   label: "Tempat lahir",
                   value: record.birth_place,
@@ -223,11 +236,28 @@ function FormSheet({
                   label: "Asal sekolah",
                   value: record.school,
                   secondLabel: "Kelas",
+                  secondValue: record.school_grade,
                 },
                 { label: "Alamat rumah", value: record.address, wide: true },
-                { label: "Alamat sekolah", wide: true },
-                { label: "Tinggi badan", secondLabel: "Berat badan" },
-                { label: "Golongan darah", secondLabel: "Riwayat penyakit kronis / alergi" },
+                { label: "Alamat sekolah", value: record.school_address, wide: true },
+                {
+                  label: "Tinggi badan",
+                  value:
+                    record.height_cm === null || record.height_cm === undefined
+                      ? ""
+                      : `${record.height_cm} cm`,
+                  secondLabel: "Berat badan",
+                  secondValue:
+                    record.weight_kg === null || record.weight_kg === undefined
+                      ? ""
+                      : `${record.weight_kg} kg`,
+                },
+                {
+                  label: "Golongan darah",
+                  value: record.blood_type,
+                  secondLabel: "Riwayat penyakit kronis / alergi",
+                  secondValue: record.medical_history,
+                },
               ]}
             />
           </PrintSection>
@@ -239,6 +269,7 @@ function FormSheet({
                   label: "Nama orang tua / wali",
                   value: record.parent_name,
                   secondLabel: "Pekerjaan",
+                  secondValue: record.parent_occupation,
                 },
                 {
                   label: "No. WhatsApp / telepon",

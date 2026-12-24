@@ -19,6 +19,14 @@ const record: PpdbPrintRecord = {
   registration_fee: 150000,
   payment_status: "belum",
   status: "baru",
+  nickname: "Ayna",
+  school_address: "Jalan Sekolah No. 1",
+  school_grade: "Kelas 3",
+  height_cm: 125,
+  weight_kg: 28,
+  blood_type: "O",
+  medical_history: "Tidak ada alergi",
+  parent_occupation: "Wiraswasta",
   hasBirthDocument: true,
 };
 
@@ -63,6 +71,13 @@ describe("PpdbFormPrint", () => {
     expect(screen.getByText("Alamat pribadi pemain")).toBeInTheDocument();
     expect(screen.getByText("Alamat sekolah")).toBeInTheDocument();
     expect(screen.getByText("Golongan darah")).toBeInTheDocument();
+    expect(screen.getByText("Ayna")).toBeInTheDocument();
+    expect(screen.getByText("Jalan Sekolah No. 1")).toBeInTheDocument();
+    expect(screen.getByText("125 cm")).toBeInTheDocument();
+    expect(screen.getByText("28 kg")).toBeInTheDocument();
+    expect(screen.getByText("O")).toBeInTheDocument();
+    expect(screen.getByText("Tidak ada alergi")).toBeInTheDocument();
+    expect(screen.getByText("Wiraswasta")).toBeInTheDocument();
     expect(screen.getByText(/\[x\]\s*Fotokopi akta kelahiran \(1 lembar\)/)).toBeInTheDocument();
     expect(screen.getByText(/\[x\]\s*Fotokopi KK \(1 lembar\)/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cetak / Simpan PDF" }));

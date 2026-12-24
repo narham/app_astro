@@ -15,6 +15,7 @@ import { cleanupPpdbUpload } from "@/lib/files.functions";
 import { checkFile, uploadPrivate } from "@/lib/files";
 import { rupiah } from "@/lib/format";
 import { PpdbFormPrint, type PpdbPrintRecord } from "@/components/ppdb-form-print";
+import { useOnlineStatus } from "@/hooks/use-online-status";
 import { createUuidV4 } from "@/lib/uuid";
 
 export const Route = createFileRoute("/ppdb/")({
@@ -38,6 +39,12 @@ export const Route = createFileRoute("/ppdb/")({
   component: PpdbRegistration,
 });
 
+function optionalNumber(value: FormDataEntryValue | null): number | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 function PpdbRegistration() {
   const { data: settings } = useSuspenseQuery(settingsQuery);
   const [submitting, setSubmitting] = useState(false);
@@ -45,10 +52,15 @@ function PpdbRegistration() {
   const [submittedCode, setSubmittedCode] = useState("");
   const [submittedRecord, setSubmittedRecord] = useState<PpdbPrintRecord | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"transfer" | "langsung">("transfer");
+  const online = useOnlineStatus();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    if (!navigator.onLine) {
+      setError("Koneksi internet terputus. Sambungkan perangkat lalu kirim pendaftaran kembali.");
+      return;
+    }
 
     const form = event.currentTarget;
     const formData = new FormData(form);
@@ -102,9 +114,17 @@ function PpdbRegistration() {
           birth_place: String(formData.get("birth_place") ?? ""),
           gender: String(formData.get("gender") ?? "L") as "L" | "P",
           position: String(formData.get("position") ?? ""),
+          nickname: String(formData.get("nickname") ?? ""),
           school: String(formData.get("school") ?? ""),
+          school_address: String(formData.get("school_address") ?? ""),
+          school_grade: String(formData.get("school_grade") ?? ""),
+          height_cm: optionalNumber(formData.get("height_cm")),
+          weight_kg: optionalNumber(formData.get("weight_kg")),
+          blood_type: String(formData.get("blood_type") ?? ""),
+          medical_history: String(formData.get("medical_history") ?? ""),
           address: String(formData.get("address") ?? ""),
           parent_name: String(formData.get("parent_name") ?? ""),
+          parent_occupation: String(formData.get("parent_occupation") ?? ""),
           parent_email: String(formData.get("parent_email") ?? ""),
           parent_phone: String(formData.get("parent_phone") ?? ""),
           payment_method: paymentMethod,
@@ -122,15 +142,23 @@ function PpdbRegistration() {
       setSubmittedCode(result.reg_code);
       setSubmittedRecord({
         reg_code: result.reg_code,
-        created_at: new Date().toISOString(),
+        created_at: result.created_at,
         child_name: String(formData.get("child_name") ?? ""),
         birth_date: String(formData.get("birth_date") ?? ""),
         birth_place: String(formData.get("birth_place") ?? ""),
         gender: String(formData.get("gender") ?? ""),
         position: String(formData.get("position") ?? ""),
+        nickname: String(formData.get("nickname") ?? ""),
         school: String(formData.get("school") ?? ""),
+        school_address: String(formData.get("school_address") ?? ""),
+        school_grade: String(formData.get("school_grade") ?? ""),
+        height_cm: optionalNumber(formData.get("height_cm")),
+        weight_kg: optionalNumber(formData.get("weight_kg")),
+        blood_type: String(formData.get("blood_type") ?? ""),
+        medical_history: String(formData.get("medical_history") ?? ""),
         address: String(formData.get("address") ?? ""),
         parent_name: String(formData.get("parent_name") ?? ""),
+        parent_occupation: String(formData.get("parent_occupation") ?? ""),
         parent_email: String(formData.get("parent_email") ?? ""),
         parent_phone: String(formData.get("parent_phone") ?? ""),
         payment_method: paymentMethod,
@@ -232,6 +260,9 @@ function PpdbRegistration() {
                   <Field label="Nama lengkap" htmlFor="child_name">
                     <Input id="child_name" name="child_name" required />
                   </Field>
+                  <Field label="Nama panggilan" htmlFor="nickname">
+                    <Input id="nickname" name="nickname" />
+                  </Field>
                   <Field label="Tempat lahir" htmlFor="birth_place">
                     <Input id="birth_place" name="birth_place" required />
                   </Field>
@@ -260,9 +291,43 @@ function PpdbRegistration() {
                   <Field label="Sekolah" htmlFor="school">
                     <Input id="school" name="school" />
                   </Field>
+                  <Field label="Kelas" htmlFor="school_grade">
+                    <Input id="school_grade" name="school_grade" />
+                  </Field>
                   <div className="grid gap-2 sm:col-span-2">
-                    <Label htmlFor="address">Alamat lengkap</Label>
+                    <Label htmlFor="address">Alamat rumah</Label>
                     <Textarea id="address" name="address" required minLength={5} maxLength={300} />
+                  </div>
+                  <div className="grid gap-2 sm:col-span-2">
+                    <Label htmlFor="school_address">Alamat sekolah</Label>
+                    <Textarea id="school_address" name="school_address" maxLength={300} />
+                  </div>
+                  <Field label="Tinggi badan (cm)" htmlFor="height_cm">
+                    <Input
+                      id="height_cm"
+                      name="height_cm"
+                      type="number"
+                      min="1"
+                      max="300"
+                      step="0.1"
+                    />
+                  </Field>
+                  <Field label="Berat badan (kg)" htmlFor="weight_kg">
+                    <Input
+                      id="weight_kg"
+                      name="weight_kg"
+                      type="number"
+                      min="1"
+                      max="300"
+                      step="0.1"
+                    />
+                  </Field>
+                  <Field label="Golongan darah" htmlFor="blood_type">
+                    <Input id="blood_type" name="blood_type" placeholder="A, B, AB, atau O" />
+                  </Field>
+                  <div className="grid gap-2 sm:col-span-2">
+                    <Label htmlFor="medical_history">Riwayat penyakit kronis / alergi</Label>
+                    <Textarea id="medical_history" name="medical_history" maxLength={500} />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="photo">Pasfoto</Label>
@@ -291,6 +356,9 @@ function PpdbRegistration() {
                 <CardContent className="grid gap-5 sm:grid-cols-2">
                   <Field label="Nama orang tua/wali" htmlFor="parent_name">
                     <Input id="parent_name" name="parent_name" required />
+                  </Field>
+                  <Field label="Pekerjaan" htmlFor="parent_occupation">
+                    <Input id="parent_occupation" name="parent_occupation" />
                   </Field>
                   <Field label="Email" htmlFor="parent_email">
                     <Input id="parent_email" name="parent_email" type="email" required />
@@ -376,7 +444,12 @@ function PpdbRegistration() {
                       {error}
                     </p>
                   ) : null}
-                  <Button type="submit" className="w-full" disabled={submitting}>
+                  {!online ? (
+                    <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                      Perangkat sedang offline. Pendaftaran belum dapat dikirim.
+                    </p>
+                  ) : null}
+                  <Button type="submit" className="w-full" disabled={submitting || !online}>
                     <Upload className="size-4" />
                     {submitting ? "Mengirim..." : "Kirim Pendaftaran"}
                   </Button>
