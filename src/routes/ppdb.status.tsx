@@ -19,9 +19,15 @@ export const Route = createFileRoute("/ppdb/status")({
   head: () => ({
     meta: [
       { title: "Cek Status Pendaftaran - SSB Astro M.E Makassar" },
-      { name: "description", content: "Pantau status pendaftaran calon pemain SSB Astro M.E Makassar." },
+      {
+        name: "description",
+        content: "Pantau status pendaftaran calon pemain SSB Astro M.E Makassar.",
+      },
       { property: "og:title", content: "Cek Status Pendaftaran - SSB Astro M.E Makassar" },
-      { property: "og:description", content: "Lihat status seleksi dan pembayaran PPDB SSB Astro M.E Makassar." },
+      {
+        property: "og:description",
+        content: "Lihat status seleksi dan pembayaran PPDB SSB Astro M.E Makassar.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -38,7 +44,6 @@ type StatusData = {
   registration_fee: number | null;
   reg_code: string;
   status: string;
-  admin_note: string;
 };
 
 function PpdbStatus() {
@@ -83,7 +88,7 @@ function PpdbStatus() {
   async function handleProof(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!result) return;
-    const file = (new FormData(event.currentTarget).get("proof") as File | null);
+    const file = new FormData(event.currentTarget).get("proof") as File | null;
     if (!file || file.size === 0) {
       setError("Pilih bukti transfer terlebih dahulu.");
       return;
@@ -99,12 +104,16 @@ function PpdbStatus() {
     let path: string | null = null;
     try {
       path = await uploadPrivate(`ppdb/${result.id}`, "bukti-transfer", file);
-      const attached = await attachPpdbProof({ data: { code: lookup.code, birth_date: lookup.birth_date, path } });
+      const attached = await attachPpdbProof({
+        data: { code: lookup.code, birth_date: lookup.birth_date, path },
+      });
       if (!attached.ok) throw new Error("Bukti transfer gagal dilampirkan.");
       setResult({ ...result, payment_status: "menunggu_verifikasi", payment_method: "transfer" });
     } catch (proofError) {
       if (path) await cleanupPpdbUpload({ data: { id: result.id, path } });
-      setError(proofError instanceof Error ? proofError.message : "Bukti transfer gagal dilampirkan.");
+      setError(
+        proofError instanceof Error ? proofError.message : "Bukti transfer gagal dilampirkan.",
+      );
     } finally {
       setUploading(false);
     }
@@ -112,31 +121,75 @@ function PpdbStatus() {
 
   return (
     <SiteLayout>
-      <PageHero title="Cek Status Pendaftaran" subtitle="Gunakan kode pendaftaran dan tanggal lahir calon pemain." />
+      <PageHero
+        title="Cek Status Pendaftaran"
+        subtitle="Gunakan kode pendaftaran dan tanggal lahir calon pemain."
+      />
       <section className="mx-auto max-w-3xl px-4 py-10">
         <Card>
-          <CardHeader><CardTitle>Pelacakan Pendaftaran</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>Pelacakan Pendaftaran</CardTitle>
+          </CardHeader>
           <CardContent>
-            <form onSubmit={handleLookup} className="grid gap-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-              <div className="grid gap-2"><Label htmlFor="code">Kode pendaftaran</Label><Input id="code" value={lookup.code} onChange={(event) => setLookup((v) => ({ ...v, code: event.target.value }))} placeholder="PPDB-2026-XXXXXX" required /></div>
-              <div className="grid gap-2"><Label htmlFor="birth_date">Tanggal lahir</Label><Input id="birth_date" type="date" value={lookup.birth_date} onChange={(event) => setLookup((v) => ({ ...v, birth_date: event.target.value }))} required /></div>
-              <Button type="submit" disabled={checking}>{checking ? "Memeriksa..." : "Cek Status"}<ArrowRight className="size-4" /></Button>
+            <form
+              onSubmit={handleLookup}
+              className="grid gap-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+            >
+              <div className="grid gap-2">
+                <Label htmlFor="code">Kode pendaftaran</Label>
+                <Input
+                  id="code"
+                  value={lookup.code}
+                  onChange={(event) => setLookup((v) => ({ ...v, code: event.target.value }))}
+                  placeholder="PPDB-2026-XXXXXX"
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="birth_date">Tanggal lahir</Label>
+                <Input
+                  id="birth_date"
+                  type="date"
+                  value={lookup.birth_date}
+                  onChange={(event) => setLookup((v) => ({ ...v, birth_date: event.target.value }))}
+                  required
+                />
+              </div>
+              <Button type="submit" disabled={checking}>
+                {checking ? "Memeriksa..." : "Cek Status"}
+                <ArrowRight className="size-4" />
+              </Button>
             </form>
-            {error ? <p className="mt-5 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</p> : null}
+            {error ? (
+              <p className="mt-5 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                {error}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
         {result ? (
           <Card className="mt-6">
-            <CardHeader><CardTitle>Hasil Pendaftaran</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle>Hasil Pendaftaran</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Info label="Nama calon pemain" value={result.child_name} />
                 <div className="rounded-sm border border-gold/40 bg-accent/40 p-4">
                   <p className="text-xs text-muted-foreground">Kode pendaftaran</p>
                   <div className="mt-1 flex items-center justify-between gap-2">
-                    <p className="min-w-0 break-all font-mono font-bold tabular-nums">{result.reg_code}</p>
-                    <Button type="button" variant="ghost" size="icon" onClick={() => void copyRegistrationCode()} aria-label="Salin kode pendaftaran">
+                    <p className="min-w-0 break-all font-mono font-bold tabular-nums">
+                      {result.reg_code}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => void copyRegistrationCode()}
+                      aria-label="Salin kode pendaftaran"
+                    >
                       {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
                     </Button>
                   </div>
@@ -144,38 +197,94 @@ function PpdbStatus() {
                 <Info label="Tanggal daftar" value={tanggal(result.created_at)} />
                 <Info
                   label="Biaya pendaftaran saat mendaftar"
-                  value={result.registration_fee === null ? "Belum tercatat" : rupiah(result.registration_fee)}
+                  value={
+                    result.registration_fee === null
+                      ? "Belum tercatat"
+                      : rupiah(result.registration_fee)
+                  }
                 />
-                <Info label="Status seleksi" value={PPDB_STATUS_LABEL[result.status] ?? result.status} />
-                <Info label="Status pembayaran" value={PAYMENT_STATUS_LABEL[result.payment_status] ?? result.payment_status} />
-                <Info label="Metode pembayaran" value={result.payment_method === "transfer" ? "Transfer bank" : "Bayar langsung"} />
+                <Info
+                  label="Status seleksi"
+                  value={PPDB_STATUS_LABEL[result.status] ?? result.status}
+                />
+                <Info
+                  label="Status pembayaran"
+                  value={PAYMENT_STATUS_LABEL[result.payment_status] ?? result.payment_status}
+                />
+                <Info
+                  label="Metode pembayaran"
+                  value={result.payment_method === "transfer" ? "Transfer bank" : "Bayar langsung"}
+                />
               </div>
-              <ol className="grid gap-3 border-y border-border py-5 sm:grid-cols-3" aria-label="Tahapan pendaftaran">
+              <ol
+                className="grid gap-3 border-y border-border py-5 sm:grid-cols-3"
+                aria-label="Tahapan pendaftaran"
+              >
                 {[
                   { label: "Pendaftaran dikirim", state: "complete" },
-                  { label: "Seleksi", state: result.status === "ditolak" ? "rejected" : result.status === "diterima" ? "complete" : "current" },
-                  { label: "Pembayaran", state: result.payment_status === "lunas" ? "complete" : result.status === "ditolak" ? "waiting" : "current" },
+                  {
+                    label: "Seleksi",
+                    state:
+                      result.status === "ditolak"
+                        ? "rejected"
+                        : result.status === "diterima"
+                          ? "complete"
+                          : "current",
+                  },
+                  {
+                    label: "Pembayaran",
+                    state:
+                      result.payment_status === "lunas"
+                        ? "complete"
+                        : result.status === "ditolak"
+                          ? "waiting"
+                          : "current",
+                  },
                 ].map((step, index) => (
-                  <li key={step.label} className="flex items-center gap-3 sm:flex-col sm:items-start">
-                    <span className={`grid size-7 shrink-0 place-items-center rounded-full border text-xs font-semibold ${step.state === "complete" ? "border-success bg-success text-success-foreground" : step.state === "rejected" ? "border-destructive bg-destructive text-destructive-foreground" : step.state === "current" ? "border-primary text-primary" : "border-border text-muted-foreground"}`}>
+                  <li
+                    key={step.label}
+                    className="flex items-center gap-3 sm:flex-col sm:items-start"
+                  >
+                    <span
+                      className={`grid size-7 shrink-0 place-items-center rounded-full border text-xs font-semibold ${step.state === "complete" ? "border-success bg-success text-success-foreground" : step.state === "rejected" ? "border-destructive bg-destructive text-destructive-foreground" : step.state === "current" ? "border-primary text-primary" : "border-border text-muted-foreground"}`}
+                    >
                       {step.state === "complete" ? <Check className="size-4" /> : index + 1}
                     </span>
                     <span>
                       <span className="block text-sm font-medium">{step.label}</span>
-                      <span className={`text-xs ${step.state === "rejected" ? "text-destructive" : "text-muted-foreground"}`}>
-                        {step.state === "complete" ? "Selesai" : step.state === "rejected" ? "Ditolak" : step.state === "current" ? "Berlangsung" : "Menunggu"}
+                      <span
+                        className={`text-xs ${step.state === "rejected" ? "text-destructive" : "text-muted-foreground"}`}
+                      >
+                        {step.state === "complete"
+                          ? "Selesai"
+                          : step.state === "rejected"
+                            ? "Ditolak"
+                            : step.state === "current"
+                              ? "Berlangsung"
+                              : "Menunggu"}
                       </span>
                     </span>
                   </li>
                 ))}
               </ol>
-              {result.admin_note ? <div className="rounded-md bg-muted p-4"><p className="text-xs font-semibold text-muted-foreground">Catatan admin</p><p className="mt-1 text-sm">{result.admin_note}</p></div> : null}
-
-              {result.status === "baru" && result.payment_method === "transfer" && result.payment_status === "belum" ? (
+              {result.status === "baru" &&
+              result.payment_method === "transfer" &&
+              result.payment_status === "belum" ? (
                 <form onSubmit={handleProof} className="rounded-md border p-4">
                   <p className="font-semibold">Lampirkan bukti transfer</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Gunakan berkas gambar atau PDF maksimal 5 MB.</p>
-                  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end"><div className="grid flex-1 gap-2"><Label htmlFor="proof">Bukti transfer</Label><Input id="proof" name="proof" type="file" accept="image/*,.pdf" required /></div><Button type="submit" disabled={uploading}><Upload className="size-4" />{uploading ? "Mengunggah..." : "Unggah Bukti"}</Button></div>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Gunakan berkas gambar atau PDF maksimal 5 MB.
+                  </p>
+                  <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div className="grid flex-1 gap-2">
+                      <Label htmlFor="proof">Bukti transfer</Label>
+                      <Input id="proof" name="proof" type="file" accept="image/*,.pdf" required />
+                    </div>
+                    <Button type="submit" disabled={uploading}>
+                      <Upload className="size-4" />
+                      {uploading ? "Mengunggah..." : "Unggah Bukti"}
+                    </Button>
+                  </div>
                 </form>
               ) : null}
 
@@ -186,7 +295,9 @@ function PpdbStatus() {
                   mode="ringkas"
                   triggerLabel="Cetak / Unduh Bukti & Formulir SSB"
                 />
-                <Button asChild variant="outline"><Link to="/ppdb">Daftar pemain baru</Link></Button>
+                <Button asChild variant="outline">
+                  <Link to="/ppdb">Daftar pemain baru</Link>
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -197,5 +308,10 @@ function PpdbStatus() {
 }
 
 function Info({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-md border p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 font-semibold">{value}</p></div>;
+  return (
+    <div className="rounded-md border p-4">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 font-semibold">{value}</p>
+    </div>
+  );
 }

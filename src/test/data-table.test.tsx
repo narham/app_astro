@@ -4,9 +4,7 @@ import { DataTable, type DataTableColumn } from "@/components/data-table";
 
 type Row = { id: string; name: string };
 
-const columns: DataTableColumn<Row>[] = [
-  { id: "name", header: "Nama", cell: (row) => row.name },
-];
+const columns: DataTableColumn<Row>[] = [{ id: "name", header: "Nama", cell: (row) => row.name }];
 
 describe("DataTable fetch states", () => {
   it("does not show the empty state while loading", () => {

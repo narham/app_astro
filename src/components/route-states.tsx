@@ -6,7 +6,9 @@ export function RouteError({ reset }: ErrorComponentProps) {
   return (
     <div className="mx-auto max-w-md px-4 py-24 text-center">
       <h1 className="font-display text-2xl font-semibold uppercase">Halaman gagal dimuat</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Terjadi kesalahan saat mengambil data. Silakan coba lagi.</p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Terjadi kesalahan saat mengambil data. Silakan coba lagi.
+      </p>
       <Button
         className="mt-6"
         onClick={() => {
@@ -24,7 +26,9 @@ export function RouteNotFound() {
   return (
     <div className="mx-auto max-w-md px-4 py-24 text-center">
       <h1 className="font-display text-2xl font-semibold uppercase">Tidak ditemukan</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Data yang Anda cari tidak ada atau sudah dihapus.</p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Data yang Anda cari tidak ada atau sudah dihapus.
+      </p>
       <Button asChild className="mt-6">
         <Link to="/">Ke beranda</Link>
       </Button>

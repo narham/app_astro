@@ -47,10 +47,7 @@ import { AssessmentModule } from "@/components/assessment-module";
 import { AdminContentModule } from "@/components/admin-content-module";
 import { AttendanceModule } from "@/components/attendance-module";
 import { PpdbAdminModule, type PpdbApplication } from "@/components/ppdb-admin-module";
-import {
-  PlayerAdminModule,
-  TrainingModule,
-} from "@/components/workspace-modules";
+import { PlayerAdminModule, TrainingModule } from "@/components/workspace-modules";
 
 type WorkspaceNavItem = { value: string; label: string; icon: LucideIcon };
 
@@ -584,7 +581,8 @@ function AppWorkspace() {
           <p className="text-xs font-semibold uppercase text-primary">Modul kerja</p>
           <h2 className="mt-1 font-display text-2xl font-semibold">{activeWorkspaceLabel}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {WORKSPACE_DESCRIPTIONS[activeWorkspaceValue] ?? "Ringkasan informasi pemain yang terhubung dengan akun Anda."}
+            {WORKSPACE_DESCRIPTIONS[activeWorkspaceValue] ??
+              "Ringkasan informasi pemain yang terhubung dengan akun Anda."}
           </p>
         </header>
         {auth.isAdmin ? (
@@ -609,7 +607,12 @@ function AppWorkspace() {
                       className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-destructive/30 bg-destructive/5 p-3 text-sm"
                     >
                       <p className="text-destructive">{adminLoadError}</p>
-                      <Button type="button" size="sm" variant="outline" onClick={() => void loadAdminData()}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void loadAdminData()}
+                      >
                         Coba lagi
                       </Button>
                     </div>

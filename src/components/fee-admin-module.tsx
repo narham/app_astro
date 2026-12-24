@@ -57,20 +57,21 @@ export function FeeAdminModule() {
     setLoading(true);
     setLoadError("");
     try {
-      const [playerResult, invoiceResult, settingsResult, eventResult, profileResult] = await Promise.all([
-        supabase.from("players").select("id,full_name,status").order("full_name"),
-        supabase
-          .from("fee_invoices")
-          .select("id,player_id,period,amount,status,proof_path")
-          .order("period", { ascending: false }),
-        supabase.from("site_settings").select("monthly_fee").eq("id", true).maybeSingle(),
-        supabase
-          .from("payment_status_events")
-          .select("id,entity_id,status_before,status_after,actor_id,created_at")
-          .eq("entity_type", "fee_invoice")
-          .order("created_at", { ascending: false }),
-        supabase.from("profiles").select("id,full_name").order("full_name"),
-      ]);
+      const [playerResult, invoiceResult, settingsResult, eventResult, profileResult] =
+        await Promise.all([
+          supabase.from("players").select("id,full_name,status").order("full_name"),
+          supabase
+            .from("fee_invoices")
+            .select("id,player_id,period,amount,status,proof_path")
+            .order("period", { ascending: false }),
+          supabase.from("site_settings").select("monthly_fee").eq("id", true).maybeSingle(),
+          supabase
+            .from("payment_status_events")
+            .select("id,entity_id,status_before,status_after,actor_id,created_at")
+            .eq("entity_type", "fee_invoice")
+            .order("created_at", { ascending: false }),
+          supabase.from("profiles").select("id,full_name").order("full_name"),
+        ]);
       const error =
         playerResult.error ??
         invoiceResult.error ??
@@ -84,7 +85,10 @@ export function FeeAdminModule() {
       setPaymentEvents(eventResult.data ?? []);
       setProfileNames(
         Object.fromEntries(
-          (profileResult.data as Profile[] | null)?.map((profile) => [profile.id, profile.full_name]) ?? [],
+          (profileResult.data as Profile[] | null)?.map((profile) => [
+            profile.id,
+            profile.full_name,
+          ]) ?? [],
         ),
       );
     } catch (error) {
@@ -111,14 +115,17 @@ export function FeeAdminModule() {
     setBusy("create");
     setNotice("");
     try {
-      const result = await supabase.from("fee_invoices").upsert(
-        activePlayers.map((player) => ({
-          player_id: player.id,
-          period: `${period}-01`,
-          amount: monthlyFee,
-        })),
-        { onConflict: "player_id,period", ignoreDuplicates: true },
-      ).select("id");
+      const result = await supabase
+        .from("fee_invoices")
+        .upsert(
+          activePlayers.map((player) => ({
+            player_id: player.id,
+            period: `${period}-01`,
+            amount: monthlyFee,
+          })),
+          { onConflict: "player_id,period", ignoreDuplicates: true },
+        )
+        .select("id");
       if (result.error) throw result.error;
       const created = result.data?.length ?? 0;
       const existing = activePlayers.length - created;
@@ -236,11 +243,11 @@ export function FeeAdminModule() {
           "-"
         ),
     },
-      {
-        id: "payment_history",
-        header: "Riwayat",
-        cell: (invoice) => paymentHistory(invoice.id),
-      },
+    {
+      id: "payment_history",
+      header: "Riwayat",
+      cell: (invoice) => paymentHistory(invoice.id),
+    },
   ];
 
   if (loading) {
@@ -293,7 +300,11 @@ export function FeeAdminModule() {
             </div>
             <Button
               type="submit"
-              disabled={busy === "create" || !players.some((player) => player.status === "aktif") || monthlyFee <= 0}
+              disabled={
+                busy === "create" ||
+                !players.some((player) => player.status === "aktif") ||
+                monthlyFee <= 0
+              }
             >
               {busy === "create" ? "Membuat tagihan..." : "Buat untuk semua pemain aktif"}
             </Button>

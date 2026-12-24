@@ -2,7 +2,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { accountSchema } from "./schemas";
-import { acceptApplication, assertAdmin, ensureAccount, removeRole, setAccountStatus } from "./admin.server";
+import {
+  acceptApplication,
+  assertAdmin,
+  ensureAccount,
+  removeRole,
+  setAccountStatus,
+} from "./admin.server";
 
 const roleEnum = z.enum(["admin", "pelatih", "orang_tua"]);
 

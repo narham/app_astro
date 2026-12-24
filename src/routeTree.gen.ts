@@ -25,6 +25,8 @@ import { Route as PertandinganMatchIdRouteImport } from './routes/pertandingan.$
 import { Route as PpdbIndexRouteImport } from './routes/ppdb.index'
 import { Route as PpdbStatusRouteImport } from './routes/ppdb.status'
 import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media.$'
+import { Route as ApiPublicPaymentsCallbackRouteImport } from './routes/api/public/payments/callback'
+import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/public/payments/webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -106,6 +108,18 @@ const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
   path: '/api/public/media/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicPaymentsCallbackRoute =
+  ApiPublicPaymentsCallbackRouteImport.update({
+    id: '/api/public/payments/callback',
+    path: '/api/public/payments/callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicPaymentsWebhookRoute =
+  ApiPublicPaymentsWebhookRouteImport.update({
+    id: '/api/public/payments/webhook',
+    path: '/api/public/payments/webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -124,6 +138,8 @@ export interface FileRoutesByFullPath {
   '/pertandingan/': typeof PertandinganIndexRoute
   '/ppdb/': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
+  '/api/public/payments/callback': typeof ApiPublicPaymentsCallbackRoute
+  '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -141,6 +157,8 @@ export interface FileRoutesByTo {
   '/pertandingan': typeof PertandinganIndexRoute
   '/ppdb': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
+  '/api/public/payments/callback': typeof ApiPublicPaymentsCallbackRoute
+  '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -160,6 +178,8 @@ export interface FileRoutesById {
   '/pertandingan/': typeof PertandinganIndexRoute
   '/ppdb/': typeof PpdbIndexRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
+  '/api/public/payments/callback': typeof ApiPublicPaymentsCallbackRoute
+  '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -180,6 +200,8 @@ export interface FileRouteTypes {
     | '/pertandingan/'
     | '/ppdb/'
     | '/api/public/media/$'
+    | '/api/public/payments/callback'
+    | '/api/public/payments/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -197,6 +219,8 @@ export interface FileRouteTypes {
     | '/pertandingan'
     | '/ppdb'
     | '/api/public/media/$'
+    | '/api/public/payments/callback'
+    | '/api/public/payments/webhook'
   id:
     | '__root__'
     | '/'
@@ -215,6 +239,8 @@ export interface FileRouteTypes {
     | '/pertandingan/'
     | '/ppdb/'
     | '/api/public/media/$'
+    | '/api/public/payments/callback'
+    | '/api/public/payments/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -232,6 +258,8 @@ export interface RootRouteChildren {
   PertandinganIndexRoute: typeof PertandinganIndexRoute
   PpdbIndexRoute: typeof PpdbIndexRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
+  ApiPublicPaymentsCallbackRoute: typeof ApiPublicPaymentsCallbackRoute
+  ApiPublicPaymentsWebhookRoute: typeof ApiPublicPaymentsWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -348,6 +376,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicMediaSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/payments/callback': {
+      id: '/api/public/payments/callback'
+      path: '/api/public/payments/callback'
+      fullPath: '/api/public/payments/callback'
+      preLoaderRoute: typeof ApiPublicPaymentsCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/payments/webhook': {
+      id: '/api/public/payments/webhook'
+      path: '/api/public/payments/webhook'
+      fullPath: '/api/public/payments/webhook'
+      preLoaderRoute: typeof ApiPublicPaymentsWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -379,6 +421,8 @@ const rootRouteChildren: RootRouteChildren = {
   PertandinganIndexRoute: PertandinganIndexRoute,
   PpdbIndexRoute: PpdbIndexRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
+  ApiPublicPaymentsCallbackRoute: ApiPublicPaymentsCallbackRoute,
+  ApiPublicPaymentsWebhookRoute: ApiPublicPaymentsWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

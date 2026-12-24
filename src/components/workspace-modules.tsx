@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import {
-  CalendarDays,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { CalendarDays, Pencil, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadPrivate, uploadPublic, signedUrl, checkFile } from "@/lib/files";
 import { jam, tanggal } from "@/lib/format";
@@ -711,7 +706,6 @@ export function PlayerAdminModule({
         </DialogContent>
       </Dialog>
 
-
       <section className="flex flex-col gap-3 border-t py-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           {relations.length} tautan orang tua-pemain dikelola di modul Orang Tua.
@@ -881,9 +875,7 @@ export function TrainingModule({ admin }: { admin: boolean }) {
 
   async function remove(session: TrainingSession) {
     if (
-      !window.confirm(
-        "Hapus jadwal ini? Jadwal yang sudah memiliki absensi tidak dapat dihapus.",
-      )
+      !window.confirm("Hapus jadwal ini? Jadwal yang sudah memiliki absensi tidak dapat dihapus.")
     ) {
       return;
     }
@@ -1073,7 +1065,10 @@ export function TrainingModule({ admin }: { admin: boolean }) {
           </p>
         ) : null}
         {loadError ? (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 text-sm text-destructive"
+          >
             <p>{loadError}</p>
             <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
               Coba lagi
@@ -1084,7 +1079,10 @@ export function TrainingModule({ admin }: { admin: boolean }) {
         <section aria-labelledby="training-session-list-title">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h3 id="training-session-list-title" className="font-display text-lg font-bold uppercase">
+              <h3
+                id="training-session-list-title"
+                className="font-display text-lg font-bold uppercase"
+              >
                 Daftar jadwal
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1145,8 +1143,8 @@ export function TrainingModule({ admin }: { admin: boolean }) {
                         >
                           <div className="min-w-0">
                             <p className="font-semibold">
-                              {tanggal(session.session_date, "EEEE, d MMM yyyy")} · {jam(session.start_time)}-
-                              {jam(session.end_time)}
+                              {tanggal(session.session_date, "EEEE, d MMM yyyy")} ·{" "}
+                              {jam(session.start_time)}-{jam(session.end_time)}
                             </p>
                             <p className="mt-1 truncate text-sm text-muted-foreground">
                               {groupNames.get(session.age_group_id) ?? "Kelompok"}
@@ -1162,7 +1160,9 @@ export function TrainingModule({ admin }: { admin: boolean }) {
                           <div className="flex shrink-0 flex-wrap items-center gap-2">
                             <span
                               className={`mr-1 rounded-sm px-2 py-1 text-xs font-semibold ${
-                                upcoming ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                                upcoming
+                                  ? "bg-primary/10 text-primary"
+                                  : "bg-muted text-muted-foreground"
                               }`}
                             >
                               {upcoming ? "Mendatang" : "Riwayat"}

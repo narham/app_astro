@@ -71,7 +71,10 @@ export async function ensureAccount(input: {
   }
   const { error: roleError } = await supabaseAdmin
     .from("user_roles")
-    .upsert({ user_id: userId, role: input.role }, { onConflict: "user_id,role", ignoreDuplicates: true });
+    .upsert(
+      { user_id: userId, role: input.role },
+      { onConflict: "user_id,role", ignoreDuplicates: true },
+    );
   if (roleError) {
     if (createdUser) await supabaseAdmin.auth.admin.deleteUser(userId);
     throw new Error("Gagal memberi peran");
@@ -98,7 +101,11 @@ export async function setAccountStatus(
 }
 
 export async function removeRole(userId: string, role: AppRole) {
-  const { error } = await supabaseAdmin.from("user_roles").delete().eq("user_id", userId).eq("role", role);
+  const { error } = await supabaseAdmin
+    .from("user_roles")
+    .delete()
+    .eq("user_id", userId)
+    .eq("role", role);
   if (error) throw new Error("Gagal mencabut peran");
 }
 
@@ -180,7 +187,10 @@ export async function acceptApplication(
     return { playerId: player.id, email: account.email, tempPassword: account.tempPassword };
   } catch (error) {
     if (playerId) {
-      const { error: deletePlayerError } = await supabaseAdmin.from("players").delete().eq("id", playerId);
+      const { error: deletePlayerError } = await supabaseAdmin
+        .from("players")
+        .delete()
+        .eq("id", playerId);
       if (deletePlayerError) console.error("rollback player", deletePlayerError.message);
     }
     if (copiedPhotoPath) {
@@ -190,7 +200,8 @@ export async function acceptApplication(
       if (deletePhotoError) console.error("rollback player photo", deletePhotoError.message);
     }
     if (createdParentId) {
-      const { error: deleteParentError } = await supabaseAdmin.auth.admin.deleteUser(createdParentId);
+      const { error: deleteParentError } =
+        await supabaseAdmin.auth.admin.deleteUser(createdParentId);
       if (deleteParentError) console.error("rollback parent account", deleteParentError.message);
     }
     throw error;

@@ -179,7 +179,9 @@ export function ParentModule({ parentId }: { parentId: string }) {
       ageGroupIds.length
         ? supabase
             .from("training_sessions")
-            .select("id,age_group_id,training_group_id,session_date,start_time,end_time,location,topic")
+            .select(
+              "id,age_group_id,training_group_id,session_date,start_time,end_time,location,topic",
+            )
             .in("age_group_id", ageGroupIds)
             .order("session_date", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
@@ -193,7 +195,10 @@ export function ParentModule({ parentId }: { parentId: string }) {
             .order("match_date")
             .order("kickoff_time")
         : Promise.resolve({ data: [], error: null }),
-      supabase.from("attendance").select("id,player_id,session_id,status").in("player_id", playerIds),
+      supabase
+        .from("attendance")
+        .select("id,player_id,session_id,status")
+        .in("player_id", playerIds),
       supabase
         .from("assessments")
         .select("id,player_id,period,teknik,fisik,taktik,sikap,note")
@@ -338,7 +343,9 @@ export function ParentModule({ parentId }: { parentId: string }) {
     ? data.invoices.filter((invoice) => invoice.player_id === selectedChild.id)
     : [];
   const unpaidInvoices = childInvoices.filter((invoice) => invoice.status === "belum_bayar");
-  const pendingInvoices = childInvoices.filter((invoice) => invoice.status === "menunggu_verifikasi");
+  const pendingInvoices = childInvoices.filter(
+    (invoice) => invoice.status === "menunggu_verifikasi",
+  );
   const unpaidTotal = unpaidInvoices.reduce((total, invoice) => total + invoice.amount, 0);
   const pendingTotal = pendingInvoices.reduce((total, invoice) => total + invoice.amount, 0);
   const invoiceColumns: DataTableColumn<Invoice>[] = [
@@ -578,7 +585,8 @@ export function ParentModule({ parentId }: { parentId: string }) {
                     <p className="text-xs text-muted-foreground">{unpaidInvoices.length} tagihan</p>
                     {pendingInvoices.length ? (
                       <p className="mt-2 text-xs text-muted-foreground">
-                        Menunggu verifikasi: {rupiah(pendingTotal)} · {pendingInvoices.length} tagihan
+                        Menunggu verifikasi: {rupiah(pendingTotal)} · {pendingInvoices.length}{" "}
+                        tagihan
                       </p>
                     ) : null}
                   </CardContent>

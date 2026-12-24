@@ -8,6 +8,7 @@ import {
   getPlayerStats,
   getPost,
   getPosts,
+  getPublicCoaches,
   getRoster,
   getSettings,
   getStandings,
@@ -32,6 +33,10 @@ export const matchesQuery = queryOptions({
 export const standingsQuery = queryOptions({
   queryKey: ["site", "standings"],
   queryFn: () => getStandings(),
+});
+export const coachesQuery = queryOptions({
+  queryKey: ["site", "coaches"],
+  queryFn: () => getPublicCoaches(),
 });
 export const rosterQuery = queryOptions({
   queryKey: ["site", "roster"],

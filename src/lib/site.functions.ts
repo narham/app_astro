@@ -110,6 +110,12 @@ export const getMatch = createServerFn({ method: "GET" })
 
 export const getRoster = createServerFn({ method: "GET" }).handler(async () => loadRoster());
 
+export const getPublicCoaches = createServerFn({ method: "GET" }).handler(async () => {
+  const { data, error } = await publicClient().rpc("public_coaches");
+  if (error) throw new Error("Gagal memuat daftar pelatih");
+  return data ?? [];
+});
+
 export const getStandings = createServerFn({ method: "GET" }).handler(async () => loadStandings());
 
 export const getPlayerStats = createServerFn({ method: "GET" }).handler(async () =>

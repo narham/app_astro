@@ -52,7 +52,8 @@ export function SiteLayout({
           <Link to="/" className="flex min-w-0 items-center gap-2.5">
             <img src={logoUrl} alt="Logo SSB Astro M.E Makassar" className="h-10 w-auto shrink-0" />
             <span className="truncate font-display text-base font-semibold leading-tight sm:text-lg">
-              <span className="uppercase">SSB Astro M.E</span> <span className="hidden text-primary sm:inline">Makassar</span>
+              <span className="uppercase">SSB Astro M.E</span>{" "}
+              <span className="hidden text-primary sm:inline">Makassar</span>
             </span>
           </Link>
           <nav className="hidden items-center gap-1 md:flex" aria-label="Menu utama">
@@ -198,7 +199,9 @@ export function PageHero({ title, subtitle }: { title: string; subtitle?: string
     <section className="bg-hero relative overflow-hidden border-b border-gold/30 text-secondary-foreground">
       <div className="mx-auto max-w-6xl px-4 py-7 sm:py-10 md:py-14">
         <p className="mb-2 text-xs font-semibold uppercase text-gold">SSB Astro M.E Makassar</p>
-        <h1 className="max-w-4xl font-display text-2xl font-semibold leading-tight sm:text-4xl md:text-5xl">{title}</h1>
+        <h1 className="max-w-4xl font-display text-2xl font-semibold leading-tight sm:text-4xl md:text-5xl">
+          {title}
+        </h1>
         {subtitle ? <p className="mt-3 max-w-2xl leading-relaxed opacity-80">{subtitle}</p> : null}
       </div>
     </section>

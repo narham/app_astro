@@ -199,7 +199,11 @@
 
 @utility bg-hero {
   background-color: var(--hero-surface);
-  background-image: repeating-linear-gradient(135deg, transparent 0 22px, oklch(1 0 0 / 3%) 22px 23px);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 22px,
+    oklch(1 0 0 / 3%) 22px 23px
+  );
 }
 @utility shadow-card {
   box-shadow: var(--shadow-card);

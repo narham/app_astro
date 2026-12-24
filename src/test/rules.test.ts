@@ -86,7 +86,9 @@ describe("formulir PPDB", () => {
     expect(ppdbSchema.safeParse(base).success).toBe(true);
   });
   it("menolak berkas yang bukan milik pendaftaran itu", () => {
-    expect(ppdbSchema.safeParse({ ...base, payment_proof_path: "ppdb/orang-lain/bukti.jpg" }).success).toBe(false);
+    expect(
+      ppdbSchema.safeParse({ ...base, payment_proof_path: "ppdb/orang-lain/bukti.jpg" }).success,
+    ).toBe(false);
   });
   it("menolak email dan nomor telepon yang tidak valid", () => {
     expect(ppdbSchema.safeParse({ ...base, parent_email: "bukan-email" }).success).toBe(false);

@@ -16,7 +16,11 @@ export function ageByYear(birthDate: string, today: Date): number {
 }
 
 /** Memilih kelompok umur terkecil yang masih memuat usia pemain, mis. usia 9 -> U-10. */
-export function suggestAgeGroup(birthDate: string, today: Date, groupNames: string[]): string | null {
+export function suggestAgeGroup(
+  birthDate: string,
+  today: Date,
+  groupNames: string[],
+): string | null {
   const age = ageByYear(birthDate, today);
   const limits = groupNames
     .map((name) => ({ name, limit: Number(name.replace(/[^0-9]/g, "")) }))
@@ -36,7 +40,12 @@ export function attendanceSummary(statuses: string[]) {
   return { ...count, total, persenHadir };
 }
 
-export function assessmentAverage(a: { teknik: number; fisik: number; taktik: number; sikap: number }): number {
+export function assessmentAverage(a: {
+  teknik: number;
+  fisik: number;
+  taktik: number;
+  sikap: number;
+}): number {
   return Math.round((a.teknik + a.fisik + a.taktik + a.sikap) / 4);
 }
 

@@ -47,7 +47,10 @@ export const checkPpdbStatus = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const sb = publicClient();
     const args = { _code: data.code, _birth_date: data.birth_date };
-    const [status, appId] = await Promise.all([sb.rpc("ppdb_status", args), sb.rpc("ppdb_app_id", args)]);
+    const [status, appId] = await Promise.all([
+      sb.rpc("ppdb_status", args),
+      sb.rpc("ppdb_app_id", args),
+    ]);
     const row = status.data?.[0];
     if (status.error || !row || !appId.data) return { found: false as const };
     return { found: true as const, id: appId.data, ...row };

@@ -45,8 +45,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     enabled: !!userId,
     queryFn: async () => {
       const [profile, roles] = await Promise.all([
-        supabase.from("profiles").select("*").eq("id", userId ?? "").maybeSingle(),
-        supabase.from("user_roles").select("role").eq("user_id", userId ?? ""),
+        supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", userId ?? "")
+          .maybeSingle(),
+        supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", userId ?? ""),
       ]);
       if (profile.error) throw profile.error;
       if (roles.error) throw roles.error;
@@ -54,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
+  const accountRefetch = account.refetch;
   const value = useMemo<AuthValue>(() => {
     const roles: AppRole[] = account.data?.roles ?? [];
     const profile = account.data?.profile ?? null;
@@ -69,14 +77,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isParent: roles.includes("orang_tua"),
       hasAccess: canEnterWorkspace(profile?.status ?? "pending", roles),
       retryAccount: async () => {
-        await account.refetch();
+        await accountRefetch();
       },
       signOut: async () => {
         await supabase.auth.signOut();
         queryClient.clear();
       },
     };
-  }, [ready, userId, session, account.data, account.isPending, account.isError, account.refetch, queryClient]);
+  }, [
+    ready,
+    userId,
+    session,
+    account.data,
+    account.isPending,
+    account.isError,
+    accountRefetch,
+    queryClient,
+  ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

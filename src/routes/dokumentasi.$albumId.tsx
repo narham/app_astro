@@ -17,10 +17,16 @@ export const Route = createFileRoute("/dokumentasi/$albumId")({
   },
   head: ({ loaderData }) => {
     if (!loaderData) {
-      return { meta: [{ title: "Dokumentasi - SSB Astro M.E Makassar" }, { name: "robots", content: "noindex" }] };
+      return {
+        meta: [
+          { title: "Dokumentasi - SSB Astro M.E Makassar" },
+          { name: "robots", content: "noindex" },
+        ],
+      };
     }
     const title = `${loaderData.album.title} - Dokumentasi SSB Astro M.E Makassar`;
-    const description = loaderData.album.description || "Album foto kegiatan SSB Astro M.E Makassar.";
+    const description =
+      loaderData.album.description || "Album foto kegiatan SSB Astro M.E Makassar.";
     return {
       meta: [
         { title },
@@ -48,40 +54,68 @@ function AlbumPage() {
   return (
     <SiteLayout>
       <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
-        <Link to="/dokumentasi" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+        <Link
+          to="/dokumentasi"
+          className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+        >
           <ArrowLeft className="size-4" /> Semua album
         </Link>
         <p className="mt-8 text-xs font-semibold uppercase text-primary">Dokumentasi klub</p>
         <h1 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">{data.album.title}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{tanggal(data.album.event_date)}</p>
-        {data.album.description ? <p className="mt-4 max-w-3xl text-muted-foreground">{data.album.description}</p> : null}
+        {data.album.description ? (
+          <p className="mt-4 max-w-3xl text-muted-foreground">{data.album.description}</p>
+        ) : null}
         {data.photos.length === 0 ? (
           <p className="mt-8 text-muted-foreground">Album ini belum berisi foto.</p>
         ) : (
           <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
             {data.photos.map((p) => (
-              <figure key={p.id} className="overflow-hidden rounded-sm border border-border bg-card">
+              <figure
+                key={p.id}
+                className="overflow-hidden rounded-sm border border-border bg-card"
+              >
                 <button
                   type="button"
                   className="block w-full cursor-zoom-in"
-                  onClick={() => setActivePhoto({ url: p.url, caption: p.caption || data.album.title })}
+                  onClick={() =>
+                    setActivePhoto({ url: p.url, caption: p.caption || data.album.title })
+                  }
                   aria-label={`Pratinjau foto ${p.caption || data.album.title}`}
                 >
-                  <img src={p.url} alt={p.caption || data.album.title} loading="lazy" className="aspect-square w-full object-cover" />
+                  <img
+                    src={p.url}
+                    alt={p.caption || data.album.title}
+                    loading="lazy"
+                    className="aspect-square w-full object-cover"
+                  />
                 </button>
-                {p.caption ? <figcaption className="p-2 text-xs text-muted-foreground">{p.caption}</figcaption> : null}
+                {p.caption ? (
+                  <figcaption className="p-2 text-xs text-muted-foreground">{p.caption}</figcaption>
+                ) : null}
               </figure>
             ))}
           </div>
         )}
       </div>
-      <Dialog open={Boolean(activePhoto)} onOpenChange={(open) => { if (!open) setActivePhoto(null); }}>
+      <Dialog
+        open={Boolean(activePhoto)}
+        onOpenChange={(open) => {
+          if (!open) setActivePhoto(null);
+        }}
+      >
         <DialogContent className="max-w-5xl border-0 bg-black/95 p-2 text-white sm:p-4">
           <DialogHeader>
-            <DialogTitle className="text-white">{activePhoto?.caption ?? "Pratinjau foto"}</DialogTitle>
+            <DialogTitle className="text-white">
+              {activePhoto?.caption ?? "Pratinjau foto"}
+            </DialogTitle>
           </DialogHeader>
           {activePhoto ? (
-            <img src={activePhoto.url} alt={activePhoto.caption} className="mx-auto max-h-[75vh] w-auto max-w-full object-contain" />
+            <img
+              src={activePhoto.url}
+              alt={activePhoto.caption}
+              className="mx-auto max-h-[75vh] w-auto max-w-full object-contain"
+            />
           ) : null}
         </DialogContent>
       </Dialog>

@@ -24,7 +24,10 @@ export const Route = createFileRoute("/pertandingan/$matchId")({
           content: "Detail pertandingan dan susunan tim SSB Astro M.E Makassar.",
         },
         { property: "og:title", content: title },
-        { property: "og:description", content: "Detail pertandingan dan susunan tim SSB Astro M.E Makassar." },
+        {
+          property: "og:description",
+          content: "Detail pertandingan dan susunan tim SSB Astro M.E Makassar.",
+        },
         { property: "og:type", content: "website" },
         { name: "twitter:card", content: "summary_large_image" },
       ],

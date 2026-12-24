@@ -42,7 +42,9 @@ const DEFAULT_PAYMENT_CONFIG: PaymentGatewayConfig = {
 
 const paymentConfigSchema = z.object({
   enabled: z.boolean().default(DEFAULT_PAYMENT_CONFIG.enabled),
-  provider: z.enum(["manual", "midtrans", "xendit", "doku", "duitku"]).default(DEFAULT_PAYMENT_CONFIG.provider),
+  provider: z
+    .enum(["manual", "midtrans", "xendit", "doku", "duitku"])
+    .default(DEFAULT_PAYMENT_CONFIG.provider),
   environment: z.enum(["sandbox", "production"]).default(DEFAULT_PAYMENT_CONFIG.environment),
   merchant_id: z.string().default(DEFAULT_PAYMENT_CONFIG.merchant_id),
   client_key: z.string().default(DEFAULT_PAYMENT_CONFIG.client_key),

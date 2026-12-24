@@ -23,7 +23,10 @@ export const Route = createFileRoute("/pemain")({
         content: "Daftar pemain aktif SSB Astro M.E Makassar menurut kelompok umur dan posisi.",
       },
       { property: "og:title", content: "Skuad Pemain - SSB Astro M.E Makassar" },
-      { property: "og:description", content: "Daftar pemain aktif SSB Astro M.E Makassar menurut kelompok umur dan posisi." },
+      {
+        property: "og:description",
+        content: "Daftar pemain aktif SSB Astro M.E Makassar menurut kelompok umur dan posisi.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -84,7 +87,9 @@ export function PlayersPage() {
                     <p className="truncate text-xs text-muted-foreground">
                       {index + 1} · {player.age_group_name}
                     </p>
-                    <p className="truncate font-semibold group-hover:text-primary">{player.full_name}</p>
+                    <p className="truncate font-semibold group-hover:text-primary">
+                      {player.full_name}
+                    </p>
                   </div>
                   <strong className="font-display text-xl">{player.goals}</strong>
                 </Link>
