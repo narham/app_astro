@@ -14,6 +14,8 @@ import { submitPpdb } from "@/lib/ppdb.functions";
 import { cleanupPpdbUpload } from "@/lib/files.functions";
 import { checkFile, uploadPrivate } from "@/lib/files";
 import { rupiah } from "@/lib/format";
+import { PpdbFormPrint, type PpdbPrintRecord } from "@/components/ppdb-form-print";
+import { createUuidV4 } from "@/lib/uuid";
 
 export const Route = createFileRoute("/ppdb/")({
   loader: ({ context }) => context.queryClient.ensureQueryData(settingsQuery),
@@ -35,6 +37,7 @@ function PpdbRegistration() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [submittedCode, setSubmittedCode] = useState("");
+  const [submittedRecord, setSubmittedRecord] = useState<PpdbPrintRecord | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"transfer" | "langsung">("transfer");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -43,7 +46,6 @@ function PpdbRegistration() {
 
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const id = crypto.randomUUID();
     const photo = formData.get("photo") as File | null;
     const document = formData.get("document") as File | null;
     const proof = formData.get("proof") as File | null;
@@ -62,6 +64,12 @@ function PpdbRegistration() {
     const proofError = proof && proof.size > 0 ? checkFile(proof, true) : null;
     if (photoError || documentError || proofError) {
       setError(photoError ?? documentError ?? proofError ?? "Berkas tidak valid.");
+      return;
+    }
+
+    const id = createUuidV4();
+    if (!id) {
+      setError("Browser tidak mendukung pembuatan ID pendaftaran. Perbarui browser atau gunakan browser lain.");
       return;
     }
 
@@ -105,6 +113,28 @@ function PpdbRegistration() {
         return;
       }
       setSubmittedCode(result.reg_code);
+      setSubmittedRecord({
+        reg_code: result.reg_code,
+        created_at: new Date().toISOString(),
+        child_name: String(formData.get("child_name") ?? ""),
+        birth_date: String(formData.get("birth_date") ?? ""),
+        birth_place: String(formData.get("birth_place") ?? ""),
+        gender: String(formData.get("gender") ?? ""),
+        position: String(formData.get("position") ?? ""),
+        school: String(formData.get("school") ?? ""),
+        address: String(formData.get("address") ?? ""),
+        parent_name: String(formData.get("parent_name") ?? ""),
+        parent_email: String(formData.get("parent_email") ?? ""),
+        parent_phone: String(formData.get("parent_phone") ?? ""),
+        payment_method: paymentMethod,
+        registration_fee: result.registration_fee,
+        payment_status: proofPath ? "menunggu_verifikasi" : "belum",
+        status: "baru",
+        photo,
+        hasPhoto: Boolean(photoPath),
+        hasBirthDocument: Boolean(documentPath),
+        hasPaymentProof: Boolean(proofPath),
+      });
       form.reset();
     } catch (uploadError) {
       await Promise.all(
@@ -138,6 +168,9 @@ function PpdbRegistration() {
               <p className="mt-2 text-sm text-muted-foreground">Simpan kode berikut untuk mengecek status pendaftaran.</p>
               <p className="mt-5 rounded-md bg-muted px-4 py-4 font-mono text-xl font-bold tracking-wide text-primary">{submittedCode}</p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
+                {submittedRecord ? (
+                  <PpdbFormPrint record={submittedRecord} settings={settings} />
+                ) : null}
                 <Button asChild><Link to="/ppdb/status">Cek Status</Link></Button>
                 <Button asChild variant="outline"><Link to="/ppdb"><ArrowLeft className="size-4" /> Daftar lagi</Link></Button>
               </div>

@@ -22,7 +22,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
@@ -34,7 +33,7 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, PAYMENT_STATUS_LABEL, rupiah, tanggal } from "@/lib/format";
+import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, rupiah, tanggal } from "@/lib/format";
 import { suggestAgeGroup } from "@/lib/rules";
 import { acceptPpdb, createAccount, revokeRole, updateAccount } from "@/lib/admin.functions";
 import { signedUrl } from "@/lib/files";
@@ -47,6 +46,7 @@ import { PaymentGatewayModule } from "@/components/payment-gateway-module";
 import { AssessmentModule } from "@/components/assessment-module";
 import { AdminContentModule } from "@/components/admin-content-module";
 import { AttendanceModule } from "@/components/attendance-module";
+import { PpdbAdminModule, type PpdbApplication } from "@/components/ppdb-admin-module";
 import {
   PlayerAdminModule,
   TrainingModule,
@@ -127,23 +127,7 @@ function AppWorkspace() {
       linkedPlayers: string[];
     }>
   >([]);
-  const [applications, setApplications] = useState<
-    Array<{
-      id: string;
-      reg_code: string;
-      child_name: string;
-      parent_name: string;
-      parent_email: string;
-      registration_fee: number | null;
-      payment_status: string;
-      birth_date: string;
-      status: string;
-      admin_note: string;
-      photo_path: string | null;
-      document_path: string | null;
-      payment_proof_path: string | null;
-    }>
-  >([]);
+  const [applications, setApplications] = useState<PpdbApplication[]>([]);
   const [paymentEvents, setPaymentEvents] = useState<
     Array<{
       id: string;
@@ -164,8 +148,6 @@ function AppWorkspace() {
     Record<string, "admin" | "pelatih" | "orang_tua">
   >({});
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
-  const [applicationPaymentFilter, setApplicationPaymentFilter] = useState("all");
-  const [applicationStatusFilter, setApplicationStatusFilter] = useState("all");
   const [applicationNotes, setApplicationNotes] = useState<Record<string, string>>({});
   const [ppdbNotice, setPpdbNotice] = useState("");
   const [ppdbTempPassword, setPpdbTempPassword] = useState("");
@@ -202,7 +184,7 @@ function AppWorkspace() {
       supabase
         .from("ppdb_applications")
         .select(
-          "id,reg_code,child_name,parent_name,parent_email,registration_fee,payment_status,birth_date,status,admin_note,photo_path,document_path,payment_proof_path",
+          "id,reg_code,child_name,parent_name,parent_email,parent_phone,birth_date,birth_place,gender,position,school,address,payment_method,registration_fee,payment_status,status,admin_note,created_at,photo_path,document_path,payment_proof_path",
         )
         .order("created_at", { ascending: false }),
       supabase
@@ -272,15 +254,18 @@ function AppWorkspace() {
     );
     setSelectedGroupIds((current) => {
       const next = { ...current };
+      const availableGroups = groupRows.data ?? [];
+      const availableIds = new Set(availableGroups.map((group) => group.id));
       for (const application of applicationRows.data ?? []) {
-        if (!next[application.id]) {
+        const selectedGroupId = next[application.id];
+        if (!selectedGroupId || !availableIds.has(selectedGroupId)) {
           const suggested = suggestAgeGroup(
             application.birth_date,
             new Date(),
-            (groupRows.data ?? []).map((group) => group.name),
+            availableGroups.map((group) => group.name),
           );
-          const suggestedGroup = (groupRows.data ?? []).find((group) => group.name === suggested);
-          next[application.id] = suggestedGroup?.id ?? groupRows.data?.[0]?.id ?? "";
+          const suggestedGroup = availableGroups.find((group) => group.name === suggested);
+          next[application.id] = suggestedGroup?.id ?? "";
         }
       }
       return next;
@@ -360,7 +345,11 @@ function AppWorkspace() {
         data: { applicationId: id, ageGroupId, adminNote: applicationNotes[id] ?? "" },
       });
       setPpdbTempPassword(result.tempPassword ?? "");
-      setPpdbNotice(`Pendaftaran diterima. Akun orang tua: ${result.email}`);
+      setPpdbNotice(
+        result.tempPassword
+          ? `Pendaftaran diterima. Akun orang tua baru dibuat: ${result.email}`
+          : `Pendaftaran diterima. Akun orang tua yang sudah ada digunakan: ${result.email}`,
+      );
       await loadAdminData();
     } catch (error) {
       setPpdbNotice(error instanceof Error ? error.message : "Pendaftaran gagal diproses.");
@@ -387,35 +376,6 @@ function AppWorkspace() {
     if (!path) return;
     const url = await signedUrl(path);
     if (url) window.open(url, "_blank", "noopener,noreferrer");
-  }
-
-  function renderPaymentHistory(applicationId: string) {
-    const events = paymentEvents.filter((event) => event.entity_id === applicationId);
-    if (!events.length) return <span className="text-muted-foreground">Belum tercatat</span>;
-    return (
-      <details>
-        <summary className="cursor-pointer text-sm">Riwayat ({events.length})</summary>
-        <ol className="mt-2 space-y-2 text-xs">
-          {events.map((event) => (
-            <li key={event.id}>
-              <span className="font-medium">
-                {event.status_before
-                  ? (PAYMENT_STATUS_LABEL[event.status_before] ?? event.status_before)
-                  : "Pendaftaran dibuat"}
-                {" → "}
-                {PAYMENT_STATUS_LABEL[event.status_after] ?? event.status_after}
-              </span>
-              <span className="block text-muted-foreground">
-                {tanggal(event.created_at, "d MMM yyyy, HH:mm")}
-                {event.actor_id
-                  ? ` · ${accounts.find((account) => account.id === event.actor_id)?.full_name ?? event.actor_id}`
-                  : " · Sistem/pendaftar"}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </details>
-    );
   }
 
   async function rejectApplication(id: string) {
@@ -612,106 +572,6 @@ function AppWorkspace() {
       sortValue: (account) => ACCOUNT_STATUS_LABEL[account.status] ?? account.status,
     },
   ];
-  const applicationColumns: DataTableColumn<(typeof applications)[number]>[] = [
-    {
-      id: "reg_code",
-      header: "Kode",
-      cell: (application) => application.reg_code,
-      sortValue: (application) => application.reg_code,
-    },
-    {
-      id: "child_name",
-      header: "Calon pemain",
-      cell: (application) => <span className="font-medium">{application.child_name}</span>,
-      sortValue: (application) => application.child_name,
-    },
-    {
-      id: "birth_date",
-      header: "Tanggal lahir",
-      cell: (application) => tanggal(application.birth_date, "d MMM yyyy"),
-      sortValue: (application) => application.birth_date,
-    },
-    {
-      id: "parent_name",
-      header: "Orang tua",
-      cell: (application) => application.parent_name,
-      sortValue: (application) => application.parent_name,
-    },
-    {
-      id: "parent_email",
-      header: "Email",
-      cell: (application) => application.parent_email,
-      sortValue: (application) => application.parent_email,
-    },
-    {
-      id: "payment_status",
-      header: "Pembayaran",
-      cell: (application) => `${PAYMENT_STATUS_LABEL[application.payment_status] ?? application.payment_status} · ${application.registration_fee === null ? "Nominal lama tidak tercatat" : rupiah(application.registration_fee)}`,
-      sortValue: (application) => application.payment_status,
-    },
-    {
-      id: "payment_history",
-      header: "Riwayat pembayaran",
-      cell: (application) => renderPaymentHistory(application.id),
-    },
-    {
-      id: "status",
-      header: "Seleksi",
-      cell: (application) =>
-        application.status === "baru"
-          ? "Menunggu seleksi"
-          : application.status === "diterima"
-            ? "Diterima"
-            : "Ditolak",
-      sortValue: (application) => application.status,
-    },
-    {
-      id: "age_group",
-      header: "Kelompok umur",
-      cell: (application) => application.status !== "baru" ? "-" : (
-        <Select
-          value={selectedGroupIds[application.id] || "none"}
-          onValueChange={(groupId) =>
-            setSelectedGroupIds((current) => ({
-              ...current,
-              [application.id]: groupId === "none" ? "" : groupId,
-            }))
-          }
-        >
-          <SelectTrigger
-            aria-label={`Kelompok umur ${application.child_name}`}
-            className="min-w-40"
-          >
-            <SelectValue placeholder="Pilih kelompok" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">Pilih kelompok</SelectItem>
-            {ageGroups.map((group) => (
-              <SelectItem key={group.id} value={group.id}>
-                {group.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ),
-    },
-    {
-      id: "admin_note",
-      header: "Catatan admin",
-      cell: (application) => application.status === "baru" ? (
-        <Textarea
-          value={applicationNotes[application.id] ?? ""}
-          onChange={(event) =>
-            setApplicationNotes((current) => ({ ...current, [application.id]: event.target.value }))
-          }
-          maxLength={500}
-          rows={2}
-          aria-label={`Catatan admin untuk ${application.child_name}`}
-        />
-      ) : application.admin_note || "-",
-      className: "min-w-56 whitespace-normal",
-    },
-  ];
 
   return (
     <SiteLayout mobileNavigation={false}>
@@ -789,184 +649,31 @@ function AppWorkspace() {
                   />
                 </TabsContent>
                 <TabsContent value="ppdb" className="mt-6">
-                  {ppdbNotice ? (
-                    <p className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
-                      {ppdbNotice}
-                    </p>
-                  ) : null}
-                  {ppdbTempPassword ? (
-                    <div className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
-                      <p className="font-semibold">Kata sandi sementara akun orang tua</p>
-                      <p className="mt-1 font-mono text-base">{ppdbTempPassword}</p>
-                      <p className="mt-2 text-muted-foreground">
-                        Berikan sekali kepada orang tua. Sistem tidak menampilkannya kembali.
-                      </p>
-                    </div>
-                  ) : null}
-                  <DataTable
-                    rows={applications}
+                  <PpdbAdminModule
+                    applications={applications}
+                    paymentEvents={paymentEvents}
+                    accounts={accounts.map(({ id, full_name }) => ({ id, full_name }))}
+                    ageGroups={ageGroups}
+                    selectedGroupIds={selectedGroupIds}
+                    applicationNotes={applicationNotes}
                     loading={adminLoading}
                     loadError={adminLoadError}
+                    busyId={busyId}
+                    notice={ppdbNotice}
+                    tempPassword={ppdbTempPassword}
                     onRetry={() => void loadAdminData()}
-                    rowKey={(application) => application.id}
-                    columns={applicationColumns}
-                    mobileCard={(application) => (
-                      <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-xs font-medium text-muted-foreground">
-                              {application.reg_code}
-                            </p>
-                            <p className="font-semibold">{application.child_name}</p>
-                          </div>
-                          <span className="shrink-0 rounded-sm bg-muted px-2 py-1 text-xs">
-                            {application.status === "baru" ? "Menunggu seleksi" : application.status === "diterima" ? "Diterima" : "Ditolak"}
-                          </span>
-                        </div>
-                        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-                          <div>
-                            <dt className="text-xs text-muted-foreground">Tanggal lahir</dt>
-                            <dd>{tanggal(application.birth_date, "d MMM yyyy")}</dd>
-                          </div>
-                          <div>
-                            <dt className="text-xs text-muted-foreground">Orang tua</dt>
-                            <dd>{application.parent_name}</dd>
-                          </div>
-                          <div className="col-span-2 min-w-0">
-                            <dt className="text-xs text-muted-foreground">Email</dt>
-                            <dd className="break-all">{application.parent_email}</dd>
-                          </div>
-                        </dl>
-                        <div className="rounded-sm bg-muted p-3 text-sm">
-                          <p className="text-xs text-muted-foreground">Pembayaran pendaftaran</p>
-                          <p className="font-medium">
-                            {PAYMENT_STATUS_LABEL[application.payment_status] ?? application.payment_status}
-                            {" · "}
-                            {application.registration_fee === null
-                              ? "Nominal lama tidak tercatat"
-                              : rupiah(application.registration_fee)}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="mb-1 text-xs text-muted-foreground">Kelompok umur</p>
-                          {application.status === "baru" ? <Select
-                            value={selectedGroupIds[application.id] || "none"}
-                            onValueChange={(groupId) =>
-                              setSelectedGroupIds((current) => ({
-                                ...current,
-                                [application.id]: groupId === "none" ? "" : groupId,
-                              }))
-                            }
-                          >
-                            <SelectTrigger aria-label={`Kelompok umur ${application.child_name}`}>
-                              <SelectValue placeholder="Pilih kelompok" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="none">Pilih kelompok</SelectItem>
-                              {ageGroups.map((group) => (
-                                <SelectItem key={group.id} value={group.id}>
-                                  {group.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select> : <p className="text-sm">{application.admin_note || "Tidak ada catatan admin."}</p>}
-                        </div>
-                        {application.status === "baru" ? (
-                          <div>
-                            <p className="mb-1 text-xs text-muted-foreground">Catatan admin</p>
-                            <Textarea
-                              value={applicationNotes[application.id] ?? ""}
-                              onChange={(event) => setApplicationNotes((current) => ({ ...current, [application.id]: event.target.value }))}
-                              maxLength={500}
-                              rows={2}
-                            />
-                          </div>
-                        ) : null}
-                        <div>
-                          <p className="mb-1 text-xs text-muted-foreground">Riwayat pembayaran</p>
-                          {renderPaymentHistory(application.id)}
-                        </div>
-                      </div>
-                    )}
-                    rowSearchText={(application) =>
-                      `${application.reg_code} ${application.child_name} ${application.birth_date} ${application.parent_name} ${application.parent_email} ${application.payment_status} ${application.status} ${application.admin_note}`
+                    onGroupChange={(applicationId, groupId) =>
+                      setSelectedGroupIds((current) => ({ ...current, [applicationId]: groupId }))
                     }
-                    searchPlaceholder="Cari kode, calon pemain, atau orang tua"
-                    filters={[
-                      {
-                        id: "status",
-                        label: "Status seleksi",
-                        value: applicationStatusFilter,
-                        onChange: setApplicationStatusFilter,
-                        options: [
-                          { value: "all", label: "Semua status" },
-                          { value: "baru", label: "Menunggu seleksi" },
-                          { value: "diterima", label: "Diterima" },
-                          { value: "ditolak", label: "Ditolak" },
-                        ],
-                      },
-                      {
-                        id: "payment_status",
-                        label: "Pembayaran",
-                        value: applicationPaymentFilter,
-                        onChange: setApplicationPaymentFilter,
-                        options: [
-                          { value: "all", label: "Semua pembayaran" },
-                          { value: "belum", label: "Belum bayar" },
-                          { value: "menunggu_verifikasi", label: "Menunggu verifikasi" },
-                          { value: "lunas", label: "Lunas" },
-                        ],
-                      },
-                    ]}
-                    primaryActions={(application) => application.status === "baru" ? [
-                      {
-                        label: "Terima",
-                        disabled: busyId === application.id || !selectedGroupIds[application.id],
-                        onSelect: () => void acceptApplication(application.id),
-                      },
-                      {
-                        label: "Tolak",
-                        destructive: true,
-                        disabled: busyId === application.id,
-                        confirm: {
-                          title: "Tolak pendaftaran?",
-                          description: `Pendaftaran ${application.child_name} akan ditolak.`,
-                          confirmLabel: "Tolak pendaftaran",
-                        },
-                        onSelect: () => void rejectApplication(application.id),
-                      },
-                    ] : []}
-                    actions={(application) => [
-                      {
-                        label: "Tandai lunas",
-                        disabled:
-                          busyId === application.id || application.payment_status === "lunas",
-                        onSelect: () => void verifyApplicationPayment(application.id, "lunas"),
-                      },
-                      {
-                        label: "Tandai belum bayar",
-                        disabled:
-                          busyId === application.id || application.payment_status === "belum",
-                        onSelect: () => void verifyApplicationPayment(application.id, "belum"),
-                      },
-                      {
-                        label: "Lihat pasfoto",
-                        disabled: !application.photo_path,
-                        onSelect: () => void openPrivateFile(application.photo_path),
-                      },
-                      {
-                        label: "Lihat akta/KK",
-                        disabled: !application.document_path,
-                        onSelect: () => void openPrivateFile(application.document_path),
-                      },
-                      {
-                        label: "Lihat bukti bayar",
-                        disabled: !application.payment_proof_path,
-                        onSelect: () => void openPrivateFile(application.payment_proof_path),
-                      },
-                    ]}
-                    emptyTitle="Tidak ada PPDB yang menunggu seleksi"
-                    emptyDescription="Pendaftar baru akan muncul di tabel ini."
+                    onNoteChange={(applicationId, note) =>
+                      setApplicationNotes((current) => ({ ...current, [applicationId]: note }))
+                    }
+                    onAccept={(applicationId) => void acceptApplication(applicationId)}
+                    onReject={(applicationId) => void rejectApplication(applicationId)}
+                    onVerifyPayment={(applicationId, status) =>
+                      void verifyApplicationPayment(applicationId, status)
+                    }
+                    onOpenPrivateFile={(filePath) => void openPrivateFile(filePath)}
                   />
                 </TabsContent>
                 <TabsContent value="akun" className="mt-6">

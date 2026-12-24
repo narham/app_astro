@@ -39,7 +39,7 @@ export const submitPpdb = createServerFn({ method: "POST" })
       console.error("submitPpdb", error.message);
       return { ok: false as const, error: "Pendaftaran gagal disimpan. Silakan coba lagi." };
     }
-    return { ok: true as const, reg_code };
+    return { ok: true as const, reg_code, registration_fee: settings.registration_fee };
   });
 
 export const checkPpdbStatus = createServerFn({ method: "POST" })

@@ -10,8 +10,12 @@ import { PPDB_STATUS_LABEL, PAYMENT_STATUS_LABEL, rupiah, tanggal } from "@/lib/
 import { checkFile, uploadPrivate } from "@/lib/files";
 import { attachPpdbProof, checkPpdbStatus } from "@/lib/ppdb.functions";
 import { cleanupPpdbUpload } from "@/lib/files.functions";
+import { settingsQuery } from "@/lib/site.queries";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { PpdbFormPrint } from "@/components/ppdb-form-print";
 
 export const Route = createFileRoute("/ppdb/status")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(settingsQuery),
   head: () => ({
     meta: [
       { title: "Cek Status Pendaftaran - SSB Astro M.E Makassar" },
@@ -38,6 +42,7 @@ type StatusData = {
 };
 
 function PpdbStatus() {
+  const { data: settings } = useSuspenseQuery(settingsQuery);
   const [checking, setChecking] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -174,7 +179,15 @@ function PpdbStatus() {
                 </form>
               ) : null}
 
-              <Button asChild variant="outline"><Link to="/ppdb">Daftar pemain baru</Link></Button>
+              <div className="flex flex-wrap gap-3">
+                <PpdbFormPrint
+                  record={result}
+                  settings={settings}
+                  mode="ringkas"
+                  triggerLabel="Cetak / Unduh Bukti & Formulir SSB"
+                />
+                <Button asChild variant="outline"><Link to="/ppdb">Daftar pemain baru</Link></Button>
+              </div>
             </CardContent>
           </Card>
         ) : null}
