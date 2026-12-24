@@ -226,7 +226,7 @@
 @media print {
   @page {
     size: A4;
-    margin: 10mm;
+    margin: 0;
   }
 
   body * {
@@ -261,17 +261,20 @@
   }
 
   .ppdb-print-root {
-    width: 100% !important;
-    max-width: none !important;
+    width: 210mm !important;
+    max-width: 210mm !important;
     min-height: 0 !important;
-    border: 0 !important;
-    padding: 0 !important;
+    box-sizing: border-box !important;
+    padding: 2rem !important;
     color: #000 !important;
     background: #fff !important;
     box-shadow: none !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
 
   .ppdb-print-root section {
     break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

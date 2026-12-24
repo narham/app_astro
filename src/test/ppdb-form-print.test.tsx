@@ -1,6 +1,22 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PpdbFormPrint, type PpdbPrintRecord } from "@/components/ppdb-form-print";
+
+const { html2canvasMock, pdfMock } = vi.hoisted(() => ({
+  html2canvasMock: vi.fn(),
+  pdfMock: {
+    addPage: vi.fn(),
+    addImage: vi.fn(),
+    output: vi.fn(),
+  },
+}));
+
+vi.mock("html2canvas", () => ({ default: html2canvasMock }));
+vi.mock("jspdf", () => ({
+  jsPDF: vi.fn(function () {
+    return pdfMock;
+  }),
+}));
 
 const record: PpdbPrintRecord = {
   reg_code: "PPDB-2026-ABC123",
@@ -28,6 +44,7 @@ const record: PpdbPrintRecord = {
   medical_history: "Tidak ada alergi",
   parent_occupation: "Wiraswasta",
   hasBirthDocument: true,
+  age_group: "U-11",
 };
 
 const settings = {
@@ -39,6 +56,11 @@ const settings = {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
 });
 
 describe("PpdbFormPrint", () => {
@@ -83,5 +105,43 @@ describe("PpdbFormPrint", () => {
     expect(screen.getByRole("button", { name: "Unduh PDF" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cetak / Simpan PDF" }));
     expect(print).toHaveBeenCalledOnce();
+  });
+
+  it("creates the download from the same rendered form sheet", async () => {
+    const sourceCanvas = document.createElement("canvas");
+    Object.defineProperties(sourceCanvas, {
+      width: { configurable: true, value: 1200 },
+      height: { configurable: true, value: 1400 },
+    });
+    html2canvasMock.mockResolvedValue(sourceCanvas);
+    pdfMock.output.mockReturnValue(new Blob(["pdf"], { type: "application/pdf" }));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
+      "data:image/png;base64,c2FtcGxl",
+    );
+    vi.stubGlobal("URL", {
+      createObjectURL: vi.fn(() => "blob:form-pdf"),
+      revokeObjectURL: vi.fn(),
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    render(<PpdbFormPrint record={record} settings={settings} />);
+    fireEvent.click(screen.getByRole("button", { name: "Cetak / Unduh Formulir SSB" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Unduh PDF" }));
+
+    await waitFor(() => expect(html2canvasMock).toHaveBeenCalledOnce());
+    const renderedSheet = html2canvasMock.mock.calls[0]?.[0] as HTMLElement;
+    expect(renderedSheet.classList.contains("ppdb-print-root")).toBe(true);
+    expect(renderedSheet.textContent).toContain("Formulir Resmi");
+    expect(renderedSheet.textContent).toContain("Kelompok umur:");
+    expect(html2canvasMock.mock.calls[0]?.[1]).toMatchObject({ scale: 2, useCORS: true });
+    expect(pdfMock.addImage).toHaveBeenCalledOnce();
+    expect(pdfMock.output).toHaveBeenCalledWith("blob");
+    expect(click).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByText("PDF disiapkan. Periksa folder unduhan browser."),
+    ).toBeInTheDocument();
   });
 });
