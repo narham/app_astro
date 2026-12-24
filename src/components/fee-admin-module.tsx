@@ -7,9 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { signedUrl } from "@/lib/files";
-import { FEE_STATUS_LABEL, bulan, rupiah } from "@/lib/format";
+import { FEE_STATUS_LABEL, bulan, rupiah, tanggal } from "@/lib/format";
 
-type Player = { id: string; full_name: string };
+type Player = { id: string; full_name: string; status: string };
 type Invoice = {
   id: string;
   player_id: string;
@@ -18,6 +18,15 @@ type Invoice = {
   status: string;
   proof_path: string | null;
 };
+type PaymentEvent = {
+  id: string;
+  entity_id: string;
+  status_before: string | null;
+  status_after: string;
+  actor_id: string | null;
+  created_at: string;
+};
+type Profile = { id: string; full_name: string };
 
 function errorText(error: unknown, fallback: string) {
   if (error instanceof Error) return error.message;
@@ -35,6 +44,8 @@ function errorText(error: unknown, fallback: string) {
 export function FeeAdminModule() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [paymentEvents, setPaymentEvents] = useState<PaymentEvent[]>([]);
+  const [profileNames, setProfileNames] = useState<Record<string, string>>({});
   const [monthlyFee, setMonthlyFee] = useState(0);
   const [notice, setNotice] = useState("");
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState("all");
@@ -46,19 +57,36 @@ export function FeeAdminModule() {
     setLoading(true);
     setLoadError("");
     try {
-      const [playerResult, invoiceResult, settingsResult] = await Promise.all([
-        supabase.from("players").select("id,full_name").eq("status", "aktif").order("full_name"),
+      const [playerResult, invoiceResult, settingsResult, eventResult, profileResult] = await Promise.all([
+        supabase.from("players").select("id,full_name,status").order("full_name"),
         supabase
           .from("fee_invoices")
           .select("id,player_id,period,amount,status,proof_path")
           .order("period", { ascending: false }),
         supabase.from("site_settings").select("monthly_fee").eq("id", true).maybeSingle(),
+        supabase
+          .from("payment_status_events")
+          .select("id,entity_id,status_before,status_after,actor_id,created_at")
+          .eq("entity_type", "fee_invoice")
+          .order("created_at", { ascending: false }),
+        supabase.from("profiles").select("id,full_name").order("full_name"),
       ]);
-      const error = playerResult.error ?? invoiceResult.error ?? settingsResult.error;
+      const error =
+        playerResult.error ??
+        invoiceResult.error ??
+        settingsResult.error ??
+        eventResult.error ??
+        profileResult.error;
       if (error) throw error;
       setPlayers(playerResult.data ?? []);
       setInvoices(invoiceResult.data ?? []);
       setMonthlyFee(settingsResult.data?.monthly_fee ?? 0);
+      setPaymentEvents(eventResult.data ?? []);
+      setProfileNames(
+        Object.fromEntries(
+          (profileResult.data as Profile[] | null)?.map((profile) => [profile.id, profile.full_name]) ?? [],
+        ),
+      );
     } catch (error) {
       setLoadError(errorText(error, "Data SPP gagal dimuat."));
     } finally {
@@ -74,20 +102,29 @@ export function FeeAdminModule() {
     event.preventDefault();
     const form = event.currentTarget;
     const period = String(new FormData(form).get("period") ?? "");
-    if (!period || !players.length || busy) return;
+    const activePlayers = players.filter((player) => player.status === "aktif");
+    if (!period || !activePlayers.length || busy) return;
+    if (monthlyFee <= 0) {
+      setNotice("Atur biaya SPP bulanan lebih dari Rp 0 sebelum membuat tagihan.");
+      return;
+    }
     setBusy("create");
     setNotice("");
     try {
       const result = await supabase.from("fee_invoices").upsert(
-        players.map((player) => ({
+        activePlayers.map((player) => ({
           player_id: player.id,
           period: `${period}-01`,
           amount: monthlyFee,
         })),
         { onConflict: "player_id,period", ignoreDuplicates: true },
-      );
+      ).select("id");
       if (result.error) throw result.error;
-      setNotice(`Tagihan ${bulan(`${period}-01`)} dibuat`);
+      const created = result.data?.length ?? 0;
+      const existing = activePlayers.length - created;
+      setNotice(
+        `${created} tagihan ${bulan(`${period}-01`)} dibuat${existing ? `; ${existing} tagihan sudah ada` : ""}.`,
+      );
       form.reset();
       await load();
     } catch (error) {
@@ -125,6 +162,35 @@ export function FeeAdminModule() {
     } catch (error) {
       setNotice(errorText(error, "Bukti pembayaran gagal dibuka."));
     }
+  }
+
+  function paymentHistory(invoiceId: string) {
+    const events = paymentEvents.filter((event) => event.entity_id === invoiceId);
+    if (!events.length) return <span className="text-muted-foreground">Belum tercatat</span>;
+    return (
+      <details>
+        <summary className="cursor-pointer text-sm">Riwayat ({events.length})</summary>
+        <ol className="mt-2 space-y-2 text-xs">
+          {events.map((event) => (
+            <li key={event.id}>
+              <span className="font-medium">
+                {event.status_before
+                  ? (FEE_STATUS_LABEL[event.status_before] ?? event.status_before)
+                  : "Tagihan dibuat"}
+                {" → "}
+                {FEE_STATUS_LABEL[event.status_after] ?? event.status_after}
+              </span>
+              <span className="block text-muted-foreground">
+                {tanggal(event.created_at, "d MMM yyyy, HH:mm")}
+                {event.actor_id
+                  ? ` · ${profileNames[event.actor_id] ?? event.actor_id}`
+                  : " · Sistem/pendaftar"}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </details>
+    );
   }
 
   const invoiceColumns: DataTableColumn<Invoice>[] = [
@@ -170,6 +236,11 @@ export function FeeAdminModule() {
           "-"
         ),
     },
+      {
+        id: "payment_history",
+        header: "Riwayat",
+        cell: (invoice) => paymentHistory(invoice.id),
+      },
   ];
 
   if (loading) {
@@ -214,8 +285,16 @@ export function FeeAdminModule() {
             <div>
               <p className="text-xs text-muted-foreground">Nominal per pemain</p>
               <p className="font-semibold">{rupiah(monthlyFee)}</p>
+              {monthlyFee <= 0 ? (
+                <p className="mt-1 text-xs text-destructive">
+                  Atur biaya SPP lebih dari Rp 0 di pengaturan situs.
+                </p>
+              ) : null}
             </div>
-            <Button type="submit" disabled={busy === "create" || players.length === 0}>
+            <Button
+              type="submit"
+              disabled={busy === "create" || !players.some((player) => player.status === "aktif") || monthlyFee <= 0}
+            >
               {busy === "create" ? "Membuat tagihan..." : "Buat untuk semua pemain aktif"}
             </Button>
           </form>
@@ -279,6 +358,7 @@ export function FeeAdminModule() {
                 <p className="text-muted-foreground">
                   {FEE_STATUS_LABEL[invoice.status] ?? invoice.status}
                 </p>
+                {paymentHistory(invoice.id)}
               </div>
             )}
             emptyTitle="Belum ada tagihan"

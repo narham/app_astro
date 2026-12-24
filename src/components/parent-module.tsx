@@ -337,8 +337,10 @@ export function ParentModule({ parentId }: { parentId: string }) {
   const childInvoices = selectedChild
     ? data.invoices.filter((invoice) => invoice.player_id === selectedChild.id)
     : [];
-  const unpaidInvoices = childInvoices.filter((invoice) => invoice.status !== "lunas");
+  const unpaidInvoices = childInvoices.filter((invoice) => invoice.status === "belum_bayar");
+  const pendingInvoices = childInvoices.filter((invoice) => invoice.status === "menunggu_verifikasi");
   const unpaidTotal = unpaidInvoices.reduce((total, invoice) => total + invoice.amount, 0);
+  const pendingTotal = pendingInvoices.reduce((total, invoice) => total + invoice.amount, 0);
   const invoiceColumns: DataTableColumn<Invoice>[] = [
     {
       id: "child",
@@ -569,11 +571,16 @@ export function ParentModule({ parentId }: { parentId: string }) {
                 </Card>
                 <Card>
                   <CardContent className="p-4">
-                    <p className="text-sm text-muted-foreground">Tagihan belum lunas</p>
+                    <p className="text-sm text-muted-foreground">Tunggakan SPP</p>
                     <p className="mt-1 text-2xl font-semibold tabular-nums">
                       {rupiah(unpaidTotal)}
                     </p>
                     <p className="text-xs text-muted-foreground">{unpaidInvoices.length} tagihan</p>
+                    {pendingInvoices.length ? (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Menunggu verifikasi: {rupiah(pendingTotal)} · {pendingInvoices.length} tagihan
+                      </p>
+                    ) : null}
                   </CardContent>
                 </Card>
                 <Card>

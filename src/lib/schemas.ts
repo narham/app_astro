@@ -48,4 +48,5 @@ export const accountSchema = z.object({
   email: z.string().trim().toLowerCase().email("Email tidak valid").max(255),
   phone: z.string().trim().max(20),
   role: z.enum(["admin", "pelatih", "orang_tua"]),
+  password: z.string().min(8, "Kata sandi minimal 8 karakter").max(128),
 });

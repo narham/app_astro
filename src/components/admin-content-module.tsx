@@ -138,6 +138,18 @@ export function AdminContentModule() {
     setBusy("settings");
     setNotice("");
     const data = new FormData(event.currentTarget);
+    const registrationFee = Number(data.get("registration_fee") ?? 0);
+    const monthlyFee = Number(data.get("monthly_fee") ?? 0);
+    if (
+      !Number.isSafeInteger(registrationFee) ||
+      registrationFee < 0 ||
+      !Number.isSafeInteger(monthlyFee) ||
+      monthlyFee < 0
+    ) {
+      setNotice("Nominal biaya harus berupa bilangan bulat nol atau lebih.");
+      setBusy("");
+      return;
+    }
     const result = await supabase
       .from("site_settings")
       .update({
@@ -149,8 +161,8 @@ export function AdminContentModule() {
         phone: String(data.get("phone") ?? ""),
         email: String(data.get("email") ?? ""),
         bank_info: String(data.get("bank_info") ?? ""),
-        registration_fee: Number(data.get("registration_fee") ?? 0),
-        monthly_fee: Number(data.get("monthly_fee") ?? 0),
+        registration_fee: registrationFee,
+        monthly_fee: monthlyFee,
         ppdb_open: data.get("ppdb_open") === "on",
       })
       .eq("id", true);
@@ -493,6 +505,7 @@ export function AdminContentModule() {
                 name="registration_fee"
                 type="number"
                 min="0"
+                step="1"
                 value={settings.registration_fee}
                 onChange={(event) =>
                   setSettings((current) => ({
@@ -508,6 +521,7 @@ export function AdminContentModule() {
                 name="monthly_fee"
                 type="number"
                 min="0"
+                step="1"
                 value={settings.monthly_fee}
                 onChange={(event) =>
                   setSettings((current) => ({

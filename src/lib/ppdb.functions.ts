@@ -17,14 +17,22 @@ export const submitPpdb = createServerFn({ method: "POST" })
   .inputValidator((d) => ppdbSchema.parse(d))
   .handler(async ({ data }) => {
     const sb = publicClient();
-    const { data: settings } = await sb.from("site_settings").select("ppdb_open").maybeSingle();
-    if (settings && !settings.ppdb_open) {
+    const { data: settings, error: settingsError } = await sb
+      .from("site_settings")
+      .select("ppdb_open,registration_fee")
+      .eq("id", true)
+      .maybeSingle();
+    if (settingsError || !settings) {
+      return { ok: false as const, error: "Pendaftaran sementara tidak dapat diproses." };
+    }
+    if (!settings.ppdb_open) {
       return { ok: false as const, error: "Pendaftaran sedang ditutup." };
     }
     const reg_code = makeRegCode();
     const { error } = await sb.from("ppdb_applications").insert({
       ...data,
       reg_code,
+      registration_fee: settings.registration_fee,
       payment_status: initialPaymentStatus(data.payment_method, data.payment_proof_path),
     });
     if (error) {

@@ -31,6 +31,7 @@ type StatusData = {
   created_at: string;
   payment_method: string;
   payment_status: string;
+  registration_fee: number | null;
   reg_code: string;
   status: string;
   admin_note: string;
@@ -136,6 +137,10 @@ function PpdbStatus() {
                   </div>
                 </div>
                 <Info label="Tanggal daftar" value={tanggal(result.created_at)} />
+                <Info
+                  label="Biaya pendaftaran saat mendaftar"
+                  value={result.registration_fee === null ? "Belum tercatat" : rupiah(result.registration_fee)}
+                />
                 <Info label="Status seleksi" value={PPDB_STATUS_LABEL[result.status] ?? result.status} />
                 <Info label="Status pembayaran" value={PAYMENT_STATUS_LABEL[result.payment_status] ?? result.payment_status} />
                 <Info label="Metode pembayaran" value={result.payment_method === "transfer" ? "Transfer bank" : "Bayar langsung"} />

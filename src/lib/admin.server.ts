@@ -17,8 +17,15 @@ function makePassword(): string {
   return out;
 }
 
-/** Mengaktifkan akun yang sudah ada untuk email itu, atau membuat akun baru dengan kata sandi sementara. */
-export async function ensureAccount(input: { email: string; full_name: string; phone: string; role: AppRole }) {
+/** Membuat akun baru atau menggunakan kembali akun orang tua dari PPDB. */
+export async function ensureAccount(input: {
+  email: string;
+  full_name: string;
+  phone: string;
+  role: AppRole;
+  password?: string;
+  reuseExisting?: boolean;
+}) {
   const email = input.email.trim().toLowerCase();
   const { data: existing, error: findError } = await supabaseAdmin
     .from("profiles")
@@ -26,15 +33,19 @@ export async function ensureAccount(input: { email: string; full_name: string; p
     .ilike("email", email.replace(/[%_\\]/g, "\\$&"))
     .maybeSingle();
   if (findError) throw new Error("Gagal memeriksa akun");
+  if (existing && !input.reuseExisting) {
+    throw new Error("Email sudah terdaftar. Pilih akun tersebut untuk menyetujui pendaftarannya.");
+  }
 
   let userId = existing?.id ?? null;
   let tempPassword: string | null = null;
   let createdUser = false;
   if (!userId) {
-    tempPassword = makePassword();
+    const password = input.password ?? makePassword();
+    if (!input.password) tempPassword = password;
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
       email,
-      password: tempPassword,
+      password,
       email_confirm: true,
       user_metadata: { full_name: input.full_name, phone: input.phone },
     });
@@ -69,17 +80,59 @@ export async function ensureAccount(input: { email: string; full_name: string; p
 }
 
 export async function setAccountStatus(userId: string, status: "active" | "rejected", role: AppRole | null) {
-  const { error } = await supabaseAdmin.from("profiles").update({ status }).eq("id", userId);
-  if (error) throw new Error("Gagal memperbarui akun");
+  const { data: profile, error: profileLookupError } = await supabaseAdmin
+    .from("profiles")
+    .select("id")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileLookupError || !profile) throw new Error("Akun tidak ditemukan");
+
   if (status === "rejected") {
-    await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
-    return;
-  }
-  if (role) {
+    const { data: updated, error: updateError } = await supabaseAdmin
+      .from("profiles")
+      .update({ status })
+      .eq("id", userId)
+      .select("id")
+      .maybeSingle();
+    if (updateError || !updated) throw new Error("Status akun gagal diperbarui");
+
     const { error: roleError } = await supabaseAdmin
       .from("user_roles")
-      .upsert({ user_id: userId, role }, { onConflict: "user_id,role", ignoreDuplicates: true });
-    if (roleError) throw new Error("Gagal memberi peran");
+      .delete()
+      .eq("user_id", userId);
+    if (roleError) throw new Error("Akun ditolak, tetapi role gagal dibersihkan");
+    return;
+  }
+  if (!role) throw new Error("Pilih peran sebelum menyetujui akun");
+
+  const { data: existingRoles, error: rolesError } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId);
+  if (rolesError) throw new Error("Gagal memeriksa peran akun");
+  const alreadyHadRole = existingRoles?.some((item) => item.role === role) ?? false;
+
+  const { error: roleError } = await supabaseAdmin
+    .from("user_roles")
+    .upsert({ user_id: userId, role }, { onConflict: "user_id,role", ignoreDuplicates: true });
+  if (roleError) throw new Error("Gagal memberi peran akun");
+
+  const { data: updated, error: updateError } = await supabaseAdmin
+    .from("profiles")
+    .update({ status: "active" })
+    .eq("id", userId)
+    .select("id")
+    .maybeSingle();
+  if (updateError || !updated) {
+    if (!alreadyHadRole) {
+      const { error: rollbackError } = await supabaseAdmin
+        .from("user_roles")
+        .delete()
+        .eq("user_id", userId)
+        .eq("role", role);
+      if (rollbackError) console.error("rollback account role", rollbackError.message);
+    }
+    throw new Error("Akun mendapat role, tetapi status gagal diaktifkan. Coba lagi.");
   }
 }
 
@@ -141,6 +194,7 @@ export async function acceptApplication(
       full_name: app.parent_name,
       phone: app.parent_phone,
       role: "orang_tua",
+      reuseExisting: true,
     });
     if (account.tempPassword) createdParentId = account.userId;
 

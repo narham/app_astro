@@ -585,6 +585,36 @@ export type Database = {
           },
         ]
       }
+      payment_status_events: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          entity_id: string
+          entity_type: string
+          id: string
+          status_after: string
+          status_before: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          entity_id: string
+          entity_type: string
+          id?: string
+          status_after: string
+          status_before?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          entity_id?: string
+          entity_type?: string
+          id?: string
+          status_after?: string
+          status_before?: string | null
+        }
+        Relationships: []
+      }
       players: {
         Row: {
           address: string
@@ -712,6 +742,7 @@ export type Database = {
           payment_method: string
           payment_proof_path: string | null
           payment_status: string
+          registration_fee: number | null
           photo_path: string | null
           player_id: string | null
           position: string
@@ -736,6 +767,7 @@ export type Database = {
           payment_method?: string
           payment_proof_path?: string | null
           payment_status?: string
+          registration_fee?: number | null
           photo_path?: string | null
           player_id?: string | null
           position?: string
@@ -759,6 +791,7 @@ export type Database = {
           payment_method?: string
           payment_proof_path?: string | null
           payment_status?: string
+          registration_fee?: number | null
           photo_path?: string | null
           player_id?: string | null
           position?: string
@@ -986,6 +1019,7 @@ export type Database = {
           payment_method: string
           payment_status: string
           reg_code: string
+          registration_fee: number | null
           status: string
         }[]
       }

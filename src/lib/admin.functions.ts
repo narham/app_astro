@@ -12,7 +12,7 @@ export const createAccount = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     const res = await ensureAccount(data);
-    return { email: res.email, tempPassword: res.tempPassword };
+    return { email: res.email };
   });
 
 export const updateAccount = createServerFn({ method: "POST" })
@@ -23,6 +23,15 @@ export const updateAccount = createServerFn({ method: "POST" })
         userId: z.string().uuid(),
         status: z.enum(["active", "rejected"]),
         role: roleEnum.nullable(),
+      })
+      .superRefine((value, ctx) => {
+        if (value.status === "active" && value.role === null) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["role"],
+            message: "Pilih peran sebelum menyetujui akun",
+          });
+        }
       })
       .parse(d),
   )

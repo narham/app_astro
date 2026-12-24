@@ -6,7 +6,7 @@ import {
   initialPaymentStatus,
   suggestAgeGroup,
 } from "@/lib/rules";
-import { ppdbSchema } from "@/lib/schemas";
+import { accountSchema, ppdbSchema } from "@/lib/schemas";
 
 const groups = ["U-8", "U-10", "U-12", "U-14", "U-16"];
 const today = new Date("2026-12-22T00:00:00Z");
@@ -91,5 +91,23 @@ describe("formulir PPDB", () => {
   it("menolak email dan nomor telepon yang tidak valid", () => {
     expect(ppdbSchema.safeParse({ ...base, parent_email: "bukan-email" }).success).toBe(false);
     expect(ppdbSchema.safeParse({ ...base, parent_phone: "abc" }).success).toBe(false);
+  });
+});
+
+describe("pembuatan akun admin", () => {
+  const base = {
+    full_name: "Pelatih Astro",
+    email: "pelatih@example.com",
+    phone: "081234567890",
+    role: "pelatih",
+    password: "sandi-kuat-123",
+  };
+
+  it("menerima password minimal delapan karakter", () => {
+    expect(accountSchema.safeParse(base).success).toBe(true);
+  });
+
+  it("menolak password yang terlalu pendek", () => {
+    expect(accountSchema.safeParse({ ...base, password: "pendek" }).success).toBe(false);
   });
 });

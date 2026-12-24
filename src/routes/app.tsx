@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, PAYMENT_STATUS_LABEL, tanggal } from "@/lib/format";
+import { ACCOUNT_STATUS_LABEL, ROLE_LABEL, PAYMENT_STATUS_LABEL, rupiah, tanggal } from "@/lib/format";
 import { suggestAgeGroup } from "@/lib/rules";
 import { acceptPpdb, createAccount, revokeRole, updateAccount } from "@/lib/admin.functions";
 import { signedUrl } from "@/lib/files";
@@ -134,6 +134,7 @@ function AppWorkspace() {
       child_name: string;
       parent_name: string;
       parent_email: string;
+      registration_fee: number | null;
       payment_status: string;
       birth_date: string;
       status: string;
@@ -141,6 +142,16 @@ function AppWorkspace() {
       photo_path: string | null;
       document_path: string | null;
       payment_proof_path: string | null;
+    }>
+  >([]);
+  const [paymentEvents, setPaymentEvents] = useState<
+    Array<{
+      id: string;
+      entity_id: string;
+      status_before: string | null;
+      status_after: string;
+      actor_id: string | null;
+      created_at: string;
     }>
   >([]);
   const [ageGroups, setAgeGroups] = useState<Array<{ id: string; name: string }>>([]);
@@ -156,7 +167,6 @@ function AppWorkspace() {
   const [applicationPaymentFilter, setApplicationPaymentFilter] = useState("all");
   const [applicationStatusFilter, setApplicationStatusFilter] = useState("all");
   const [applicationNotes, setApplicationNotes] = useState<Record<string, string>>({});
-  const [tempPassword, setTempPassword] = useState("");
   const [ppdbNotice, setPpdbNotice] = useState("");
   const [ppdbTempPassword, setPpdbTempPassword] = useState("");
 
@@ -173,6 +183,7 @@ function AppWorkspace() {
       playerCount,
       profileRows,
       applicationRows,
+      paymentEventRows,
       groupRows,
       activeRoleRows,
       parentLinkRows,
@@ -191,8 +202,13 @@ function AppWorkspace() {
       supabase
         .from("ppdb_applications")
         .select(
-          "id,reg_code,child_name,parent_name,parent_email,payment_status,birth_date,status,admin_note,photo_path,document_path,payment_proof_path",
+          "id,reg_code,child_name,parent_name,parent_email,registration_fee,payment_status,birth_date,status,admin_note,photo_path,document_path,payment_proof_path",
         )
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("payment_status_events")
+        .select("id,entity_id,status_before,status_after,actor_id,created_at")
+        .eq("entity_type", "ppdb_application")
         .order("created_at", { ascending: false }),
       supabase.from("age_groups").select("id,name").order("sort_order"),
       supabase.from("user_roles").select("user_id,role"),
@@ -205,6 +221,7 @@ function AppWorkspace() {
       playerCount.error ??
       profileRows.error ??
       applicationRows.error ??
+      paymentEventRows.error ??
       groupRows.error ??
       activeRoleRows.error ??
       parentLinkRows.error ??
@@ -220,6 +237,7 @@ function AppWorkspace() {
       players: playerCount.count ?? 0,
     });
     setApplications(applicationRows.data ?? []);
+    setPaymentEvents(paymentEventRows.data ?? []);
     setApplicationNotes((current) => {
       const next = { ...current };
       for (const application of applicationRows.data ?? []) {
@@ -277,8 +295,8 @@ function AppWorkspace() {
   async function createManagedAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAccountNotice("");
-    setTempPassword("");
     const data = new FormData(event.currentTarget);
+    setBusyId("create-account");
     try {
       const result = await createAccount({
         data: {
@@ -286,14 +304,17 @@ function AppWorkspace() {
           email: String(data.get("email") ?? ""),
           phone: String(data.get("phone") ?? ""),
           role: String(data.get("role") ?? "orang_tua") as "admin" | "pelatih" | "orang_tua",
+          password: String(data.get("password") ?? ""),
         },
       });
-      setTempPassword(result.tempPassword ?? "");
       setAccountNotice(`Akun ${result.email} berhasil disiapkan.`);
       event.currentTarget.reset();
+      setCreateAccountOpen(false);
       await loadAdminData();
     } catch (error) {
       setAccountNotice(error instanceof Error ? error.message : "Akun gagal dibuat.");
+    } finally {
+      setBusyId("");
     }
   }
 
@@ -302,6 +323,10 @@ function AppWorkspace() {
     setAccountNotice("");
     try {
       await updateAccount({ data: { userId: id, status: "active", role } });
+      const account = accounts.find((item) => item.id === id);
+      setAccountNotice(
+        `${account?.full_name || account?.email || "Akun"} disetujui sebagai ${ROLE_LABEL[role]}.`,
+      );
       await loadAdminData();
     } catch (error) {
       setAccountNotice(error instanceof Error ? error.message : "Akun gagal diaktifkan.");
@@ -362,6 +387,35 @@ function AppWorkspace() {
     if (!path) return;
     const url = await signedUrl(path);
     if (url) window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  function renderPaymentHistory(applicationId: string) {
+    const events = paymentEvents.filter((event) => event.entity_id === applicationId);
+    if (!events.length) return <span className="text-muted-foreground">Belum tercatat</span>;
+    return (
+      <details>
+        <summary className="cursor-pointer text-sm">Riwayat ({events.length})</summary>
+        <ol className="mt-2 space-y-2 text-xs">
+          {events.map((event) => (
+            <li key={event.id}>
+              <span className="font-medium">
+                {event.status_before
+                  ? (PAYMENT_STATUS_LABEL[event.status_before] ?? event.status_before)
+                  : "Pendaftaran dibuat"}
+                {" → "}
+                {PAYMENT_STATUS_LABEL[event.status_after] ?? event.status_after}
+              </span>
+              <span className="block text-muted-foreground">
+                {tanggal(event.created_at, "d MMM yyyy, HH:mm")}
+                {event.actor_id
+                  ? ` · ${accounts.find((account) => account.id === event.actor_id)?.full_name ?? event.actor_id}`
+                  : " · Sistem/pendaftar"}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </details>
+    );
   }
 
   async function rejectApplication(id: string) {
@@ -592,9 +646,13 @@ function AppWorkspace() {
     {
       id: "payment_status",
       header: "Pembayaran",
-      cell: (application) =>
-        PAYMENT_STATUS_LABEL[application.payment_status] ?? application.payment_status,
+      cell: (application) => `${PAYMENT_STATUS_LABEL[application.payment_status] ?? application.payment_status} · ${application.registration_fee === null ? "Nominal lama tidak tercatat" : rupiah(application.registration_fee)}`,
       sortValue: (application) => application.payment_status,
+    },
+    {
+      id: "payment_history",
+      header: "Riwayat pembayaran",
+      cell: (application) => renderPaymentHistory(application.id),
     },
     {
       id: "status",
@@ -779,6 +837,16 @@ function AppWorkspace() {
                             <dd className="break-all">{application.parent_email}</dd>
                           </div>
                         </dl>
+                        <div className="rounded-sm bg-muted p-3 text-sm">
+                          <p className="text-xs text-muted-foreground">Pembayaran pendaftaran</p>
+                          <p className="font-medium">
+                            {PAYMENT_STATUS_LABEL[application.payment_status] ?? application.payment_status}
+                            {" · "}
+                            {application.registration_fee === null
+                              ? "Nominal lama tidak tercatat"
+                              : rupiah(application.registration_fee)}
+                          </p>
+                        </div>
                         <div>
                           <p className="mb-1 text-xs text-muted-foreground">Kelompok umur</p>
                           {application.status === "baru" ? <Select
@@ -814,6 +882,10 @@ function AppWorkspace() {
                             />
                           </div>
                         ) : null}
+                        <div>
+                          <p className="mb-1 text-xs text-muted-foreground">Riwayat pembayaran</p>
+                          {renderPaymentHistory(application.id)}
+                        </div>
                       </div>
                     )}
                     rowSearchText={(application) =>
@@ -1001,7 +1073,6 @@ function AppWorkspace() {
                     toolbar={
                       <Button
                         onClick={() => {
-                          setTempPassword("");
                           setAccountNotice("");
                           setCreateAccountOpen(true);
                         }}
@@ -1065,7 +1136,6 @@ function AppWorkspace() {
                     open={createAccountOpen}
                     onOpenChange={(open) => {
                       setCreateAccountOpen(open);
-                      if (!open) setTempPassword("");
                     }}
                   >
                     <DialogContent className="max-h-[90vh] overflow-y-auto">
@@ -1086,6 +1156,18 @@ function AppWorkspace() {
                           <Input id="managed_phone" name="phone" />
                         </div>
                         <div className="grid gap-2">
+                          <Label htmlFor="managed_password">Kata sandi</Label>
+                          <Input
+                            id="managed_password"
+                            name="password"
+                            type="password"
+                            autoComplete="new-password"
+                            minLength={8}
+                            maxLength={128}
+                            required
+                          />
+                        </div>
+                        <div className="grid gap-2">
                           <Label htmlFor="managed_role">Peran</Label>
                           <select
                             id="managed_role"
@@ -1098,19 +1180,11 @@ function AppWorkspace() {
                           </select>
                         </div>
                         <div className="sm:col-span-2">
-                          <Button type="submit">Buat akun</Button>
+                          <Button type="submit" disabled={busyId === "create-account"}>
+                            {busyId === "create-account" ? "Membuat akun..." : "Buat akun"}
+                          </Button>
                         </div>
                       </form>
-                      {tempPassword ? (
-                        <div className="rounded-md border border-primary/30 bg-primary/5 p-4 text-sm">
-                          <p className="font-semibold">Kata sandi sementara</p>
-                          <p className="mt-1 font-mono text-base">{tempPassword}</p>
-                          <p className="mt-2 text-muted-foreground">
-                            Berikan sekali kepada pemilik akun. Sistem tidak menampilkan sandi ini
-                            kembali.
-                          </p>
-                        </div>
-                      ) : null}
                       {accountNotice ? (
                         <p className="rounded-md border border-border bg-muted p-3 text-sm">
                           {accountNotice}
